@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+/*
+  Onpace design tokens (from section 3 of the brief).
+  Each colour below becomes a Tailwind class, for example
+  --color-primary gives you bg-primary, text-primary and border-primary.
+*/
+@theme inline {
+  --font-sans: var(--font-inter);
+
+  --color-page: #f4f5fa; /* app background */
+  --color-ink: #1e2540; /* main text, also the desktop sidebar navy */
+  --color-muted: #6b7280; /* secondary text */
+  --color-primary: #5b5bd6; /* indigo buttons and accents */
+
+  --color-onpace: #22a06b; /* green */
+  --color-behind: #f59e0b; /* orange */
+  --color-offtrack: #e5484d; /* red */
+  --color-done: #a0a8b8; /* grey */
+
+  --radius-card: 18px;
+  --shadow-card: 0 4px 20px rgba(30, 37, 64, 0.06);
+}
+
+body {
+  background: var(--color-page);
+  color: var(--color-ink);
+}
