@@ -109,7 +109,7 @@ export default async function GroupPage() {
               return (
                 <li key={g.id}>
                   <Link href={`/goals/${g.id}`} className="grid grid-cols-[auto_1.3fr_1fr_auto_3.5rem] items-center gap-5 py-4">
-                    <span title={owner} className={`flex h-10 w-10 items-center justify-center rounded-full font-bold text-white ${idx < 0 ? "bg-[#0EA5E9]" : ["bg-primary", "bg-[#E0609A]", "bg-[#22A06B]", "bg-[#F59E0B]"][idx % 4]}`}>
+                    <span title={owner} className={`flex h-10 w-10 items-center justify-center rounded-full font-bold text-white ${idx < 0 ? "bg-[#0EA5E9]" : ["bg-[#5B5BD6]", "bg-[#E0609A]", "bg-[#22A06B]", "bg-[#F59E0B]"][idx % 4]}`}>
                       {owner[0]?.toUpperCase()}
                     </span>
                     <span className="min-w-0">

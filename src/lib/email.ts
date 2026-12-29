@@ -43,7 +43,7 @@ export function emailLayout(title: string, body: string, appUrl: string) {
 <h1 style="font-size:22px;margin:0 0 16px">${esc(title)}</h1>
 ${body}
 </div>
-<p style="text-align:center;margin:20px 0"><a href="${appUrl}" style="background:#5B5BD6;color:#fff;text-decoration:none;padding:12px 20px;border-radius:14px;font-weight:700">Open Onpace</a></p>
+<p style="text-align:center;margin:20px 0"><a href="${appUrl}" style="background:#200179;color:#fff;text-decoration:none;padding:12px 20px;border-radius:14px;font-weight:700">Open Onpace</a></p>
 <p style="color:#6B7280;font-size:12px;text-align:center">You can change these emails in Onpace under Settings.</p>
 </div></body></html>`;
 }
