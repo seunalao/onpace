@@ -54,7 +54,7 @@ Stack: Next.js (App Router) with TypeScript and Tailwind CSS, Supabase, Resend, 
    ```
 
    and click **Save**. This makes the link work even when your phone opens it in a different browser.
-4. **Authentication**, **URL Configuration**. Set **Site URL** to your Vercel address (you get it in part 3, come back then). Under **Redirect URLs** add `http://localhost:3000/**` and `https://*.vercel.app/**`.
+4. **Authentication**, **URL Configuration**. Set **Site URL** to your Vercel address (you get it in part 3, come back then). Under **Redirect URLs** add `http://localhost:3000/**` and your exact Vercel address with `/**` at the end, for example `https://onpace-xxxx.vercel.app/**`. Never use a wildcard like `https://*.vercel.app/**`: anyone can host a site on vercel.app, and the sign-in link would be allowed to go there.
 5. Click **Connect** at the top (or **Project Settings**, **API Keys**) and copy three things: the **Project URL**, the **Publishable key** (`sb_publishable_...`) and the **Secret key** (`sb_secret_...`). Keep the secret key private.
 
 ### 2. Resend (reminder emails)
@@ -79,7 +79,7 @@ Stack: Next.js (App Router) with TypeScript and Tailwind CSS, Supabase, Resend, 
    | `CRON_SECRET` | Any long random text (mash the keyboard, 30+ characters) |
    | `APP_URL` | Your Vercel address, for example `https://onpace-xxxx.vercel.app` (add after the first deploy, then redeploy) |
 
-3. Click **Deploy**. Copy the address you get and finish Supabase step 1.4 and the `APP_URL` variable, then **Deployments**, latest, **Redeploy**.
+3. Click **Deploy**. Copy the address you get and finish Supabase step 1.4 (Site URL and the exact redirect URL) and the `APP_URL` variable, then **Deployments**, latest, **Redeploy**.
 4. The daily job is set in `vercel.json` and turns on by itself. It runs once a day at 05:00 UTC (6 am in Lagos; Vercel may run it any time within that hour). To test it now: **Settings**, **Cron Jobs**, **Run**.
 
 ### 4. Start using it
