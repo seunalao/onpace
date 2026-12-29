@@ -1,7 +1,7 @@
 // The daily job. Vercel calls this address once a day (see vercel.json).
 // For each person it works out which emails are due today and sends
 // ONE combined email, so nobody gets more than one email a day.
-// It also keeps the free Supabase project awake.
+// It also keeps the free Supabase project awake. Emails go out through Gmail.
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { addDays, formatDate, todayIn, weekStart, weekday } from "@/lib/dates";
@@ -53,7 +53,7 @@ export async function GET(request: NextRequest) {
   if (err) return NextResponse.json({ error: err.message }, { status: 500 });
 
   if (!emailConfigured()) {
-    return NextResponse.json({ ok: true, note: "RESEND_API_KEY is not set, so no emails were sent." });
+    return NextResponse.json({ ok: true, note: "GMAIL_USER and GMAIL_APP_PASSWORD are not set, so no emails were sent." });
   }
 
   const appUrl = process.env.APP_URL || `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
