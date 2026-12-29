@@ -4,7 +4,7 @@ import { signOut } from "@/app/auth/actions";
 import { ActionForm } from "@/components/action-form";
 import { Card, Field, PageHeader, Switch } from "@/components/ui";
 import { loadApp } from "@/lib/data";
-import { saveReminders, setSharing, updateName } from "../actions";
+import { addWeeklyCheck, removeWeeklyCheck, saveReminders, saveRhythm, setSharing, updateName } from "../actions";
 import FrequencyChips from "./frequency-chips";
 
 type Settings = {
@@ -77,6 +77,41 @@ export default async function SettingsPage() {
           <Switch name="include_group" defaultChecked={s.include_group} label="Group updates" hint="Cheers, nudges and how the group is doing" />
         </Card>
       </ActionForm>
+
+      <Card>
+        <h2 className="text-lg font-bold">Weekly checklist</h2>
+        <p className="mt-1 text-sm text-muted">Your Sunday review. It shows on your dashboard and starts empty every Monday.</p>
+        <ul className="mt-3 divide-y divide-ink/5">
+          {data.me.weeklyChecks.map((c) => (
+            <li key={c.id} className="flex items-center justify-between gap-3 py-2">
+              <span>{c.title}</span>
+              <form action={removeWeeklyCheck}>
+                <input type="hidden" name="check_id" value={c.id} />
+                <button className="text-sm text-muted hover:text-offtrack" aria-label={`Remove ${c.title}`}>Remove</button>
+              </form>
+            </li>
+          ))}
+        </ul>
+        <ActionForm action={addWeeklyCheck} submit="Add" className="mt-3 grid grid-cols-[1fr_auto] gap-2 [&>p]:col-span-2" buttonClass="rounded-2xl bg-primary px-4 py-3 font-bold text-white">
+          <input name="title" placeholder="For example: Planned my priorities for the coming week" className="min-w-0 rounded-2xl border border-ink/10 px-4 py-3" />
+        </ActionForm>
+      </Card>
+
+      <Card>
+        <h2 className="text-lg font-bold">My plan and weekly rhythm</h2>
+        <p className="mt-1 text-sm text-muted">Today&apos;s line shows at the top of your dashboard and in your morning email.</p>
+        <ActionForm action={saveRhythm} submit="Save rhythm" className="mt-3 space-y-3" buttonClass="rounded-2xl border border-ink/10 px-4 py-2.5 font-semibold">
+          <Field label="My year in one line" name="plan_title" defaultValue={data.me.planTitle} />
+          {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+            <Field key={d} label={DAYS[d]} name={`day_${d}`} defaultValue={data.me.rhythm[d]} />
+          ))}
+          <label className="block">
+            <span className="text-sm font-semibold text-ink/70">When the week gets too full</span>
+            <textarea name="focus_note" defaultValue={data.me.focusNote} rows={3} className="mt-2 block w-full rounded-2xl border border-ink/10 bg-white px-4 py-3" />
+          </label>
+        </ActionForm>
+        <Link href="/plan" className="mt-4 inline-block font-semibold text-primary">Open my roadmap</Link>
+      </Card>
 
       {data.myMembership && (
         <Card>

@@ -4,7 +4,7 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { todayIn } from "./dates";
+import { addDays, todayIn, weekStart } from "./dates";
 import {
   goalStats,
   summarize,
@@ -21,7 +21,14 @@ export type Profile = {
   email: string;
   timezone: string;
   usage_mode: "individual" | "group";
+  plan_title: string;
+  focus_note: string;
+  quarter_themes: string[];
 };
+
+export type WeeklyCheck = { id: string; owner_user_id: string; title: string; position: number };
+export type WeeklyMark = { check_id: string; week_start: string };
+export type Rhythm = { user_id: string; weekday: number; plan: string };
 
 export type Group = {
   id: string;
@@ -49,10 +56,23 @@ export type Person = {
   /** Can I see this person's goals? */
   visible: boolean;
   goals: GoalWithStats[];
+  planTitle: string;
+  focusNote: string;
+  quarterThemes: string[];
+  /** Roadmap items: their goals' milestones plus items not tied to a goal. */
+  roadmap: (Milestone & { goal?: GoalWithStats })[];
+  weeklyChecks: WeeklyCheck[];
+  /** Ids of weekly checks ticked this week. */
+  doneThisWeek: Set<string>;
+  /** Weeks in a row with every check ticked (not counting this week unless complete). */
+  fullWeeks: number;
+  rhythm: string[]; // index 0 = Sunday
   summary: ReturnType<typeof summarize>;
 };
 
 export type GoalWithStats = Goal & { stats: GoalStats };
+
+const PROFILE_COLS = "id, name, email, timezone, usage_mode, plan_title, focus_note, quarter_themes";
 
 export const loadApp = cache(async () => {
   const supabase = await createClient();
@@ -63,7 +83,7 @@ export const loadApp = cache(async () => {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("id, name, email, timezone, usage_mode")
+    .select(PROFILE_COLS)
     .eq("id", user.id)
     .single<Profile>();
   if (!profile) redirect("/login");
@@ -101,7 +121,7 @@ export const loadApp = cache(async () => {
     const ids = members.map((x) => x.user_id).filter(Boolean) as string[];
     const { data: p } = await supabase
       .from("profiles")
-      .select("id, name, email, timezone, usage_mode")
+      .select(PROFILE_COLS)
       .in("id", ids)
       .overrideTypes<Profile[], { merge: false }>();
     profiles = p ?? [profile];
@@ -117,11 +137,22 @@ export const loadApp = cache(async () => {
   const goals = goalRows ?? [];
   const goalIds = goals.map((g) => g.id);
 
-  const [{ data: checkIns }, { data: milestones }, { data: tasks }] = await Promise.all([
-    supabase.from("check_ins").select("*").in("goal_id", goalIds).overrideTypes<CheckIn[], { merge: false }>(),
-    supabase.from("milestones").select("*").in("goal_id", goalIds).overrideTypes<Milestone[], { merge: false }>(),
-    supabase.from("tasks").select("*").in("goal_id", goalIds).order("created_at").overrideTypes<Task[], { merge: false }>(),
-  ]);
+  const [{ data: checkIns }, { data: milestones }, { data: tasks }, { data: checks }, { data: rhythmRows }] =
+    await Promise.all([
+      supabase.from("check_ins").select("*").in("goal_id", goalIds).overrideTypes<CheckIn[], { merge: false }>(),
+      // Row Level Security returns every roadmap item I may see.
+      supabase.from("milestones").select("*").order("due_date").order("position").overrideTypes<Milestone[], { merge: false }>(),
+      supabase.from("tasks").select("*").in("goal_id", goalIds).order("created_at").overrideTypes<Task[], { merge: false }>(),
+      supabase.from("weekly_checks").select("id, owner_user_id, title, position").eq("archived", false).order("position").overrideTypes<WeeklyCheck[], { merge: false }>(),
+      supabase.from("weekly_rhythm").select("*").overrideTypes<Rhythm[], { merge: false }>(),
+    ]);
+  const checkIds = (checks ?? []).map((c) => c.id);
+  const { data: marks } = await supabase
+    .from("weekly_check_marks")
+    .select("check_id, week_start")
+    .in("check_id", checkIds)
+    .gte("week_start", addDays(weekStart(todayIn(profile.timezone || "Africa/Lagos")), -7 * 52))
+    .overrideTypes<WeeklyMark[], { merge: false }>();
 
   const today = todayIn(profile.timezone || "Africa/Lagos");
   const withStats: GoalWithStats[] = goals.map((g) => ({
@@ -130,6 +161,7 @@ export const loadApp = cache(async () => {
   }));
 
   const groupGoals = withStats.filter((g) => g.owner_user_id === null);
+  const thisWeek = weekStart(today);
 
   // People to show in the switcher: me first, then the others who joined.
   const joined = members.filter((m) => m.status === "joined" && m.user_id);
@@ -139,14 +171,28 @@ export const loadApp = cache(async () => {
     const membership = members.find((m) => m.user_id === id);
     const theirGoals = withStats.filter((g) => g.owner_user_id === id);
     const isMe = id === user.id;
+    const visible = isMe || Boolean(group?.members_can_view && membership?.shares_goals);
+    const theirChecks = (checks ?? []).filter((c) => c.owner_user_id === id);
     return {
       id,
       name: p?.name || p?.email || "Member",
       email: p?.email ?? "",
       isMe,
-      visible: isMe || Boolean(group?.members_can_view && membership?.shares_goals),
+      visible,
       goals: theirGoals,
       summary: summarize(theirGoals.map((g) => g.stats)),
+      planTitle: p?.plan_title ?? "",
+      focusNote: p?.focus_note ?? "",
+      quarterThemes: p?.quarter_themes ?? [],
+      roadmap: (milestones ?? [])
+        .filter((m) => (m.goal_id ? theirGoals.some((g) => g.id === m.goal_id) : m.owner_user_id === id))
+        .map((m) => ({ ...m, goal: theirGoals.find((g) => g.id === m.goal_id) })),
+      weeklyChecks: theirChecks,
+      doneThisWeek: new Set(
+        (marks ?? []).filter((m) => m.week_start === thisWeek && theirChecks.some((c) => c.id === m.check_id)).map((m) => m.check_id),
+      ),
+      fullWeeks: fullWeekStreak(theirChecks, marks ?? [], thisWeek),
+      rhythm: Array.from({ length: 7 }, (_, d) => rhythmRows?.find((r) => r.user_id === id && r.weekday === d)?.plan ?? ""),
     };
   });
 
@@ -167,10 +213,24 @@ export const loadApp = cache(async () => {
     allSummary: summarize(withStats.map((g) => g.stats)),
     checkIns: checkIns ?? [],
     tasks: tasks ?? [],
+    milestones: milestones ?? [],
   };
 });
 
 export type AppData = Awaited<ReturnType<typeof loadApp>>;
+
+/** How many weeks in a row every weekly check was ticked. */
+function fullWeekStreak(checks: WeeklyCheck[], marks: WeeklyMark[], thisWeek: string) {
+  if (!checks.length) return 0;
+  const full = (w: string) => checks.every((c) => marks.some((m) => m.check_id === c.id && m.week_start === w));
+  let n = 0;
+  let w = full(thisWeek) ? thisWeek : addDays(thisWeek, -7);
+  while (full(w) && n < 52) {
+    n++;
+    w = addDays(w, -7);
+  }
+  return n;
+}
 
 /** Who owns a goal, in words. */
 export function ownerName(data: AppData, goal: Goal) {

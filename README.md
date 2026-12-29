@@ -37,6 +37,8 @@ Stack: Next.js (App Router) with TypeScript and Tailwind CSS, Supabase, Resend, 
 - Each goal has one tiny habit stored on the goal itself (not a separate habits table), to keep things simple.
 - Each person can turn off "Let my group see my goals" in Settings. The group setting "Members can see each other's goals" must also be on.
 - For count goals, ticking a weekly task adds 1 to the count.
+- Yearly plans live in `src/lib/plans-2027.ts`. Roadmap items are rows in `milestones` (linked to a goal or general). A roadmap item with a number is a checkpoint: amount and count goals then follow your own curve instead of a straight line (for example Neebo 300 sign-ups by June, 2,000 by December).
+- The weekly checklist starts empty every Monday and keeps past weeks as history.
 - One email a day at about 6 am Lagos time. Weekly, monthly and quarterly summaries join that email on their day.
 
 ## Setup checklist (do these in order)
@@ -44,7 +46,7 @@ Stack: Next.js (App Router) with TypeScript and Tailwind CSS, Supabase, Resend, 
 ### 1. Supabase (database and sign in)
 
 1. Go to supabase.com, sign up (GitHub sign in is easiest) and click **New project**. Name it `onpace`, set a strong database password (save it in your password manager), pick the closest region (for Nigeria, London or Frankfurt). Free plan.
-2. Left menu, **SQL Editor**, **New query**. Paste everything from `supabase/001_profiles.sql`, click **Run**. Then a new query with `supabase/002_groups_goals_reminders.sql`, click **Run**. Each should say "Success. No rows returned".
+2. Left menu, **SQL Editor**, **New query**. Paste everything from `supabase/001_profiles.sql`, click **Run**. Then do the same, one at a time and in order, with `002_groups_goals_reminders.sql` and `003_plans.sql`. Each should say "Success. No rows returned".
 3. **Authentication**, **Emails**. Edit both **Confirm signup** and **Magic link**: replace `{{ .ConfirmationURL }}` with
 
    ```
@@ -85,7 +87,7 @@ Stack: Next.js (App Router) with TypeScript and Tailwind CSS, Supabase, Resend, 
 1. On your phone, open the Vercel address and sign up (choose **Group**).
 2. Go to **Settings**, **Create a group**, name it (for example "Family"), and invite your wife's email.
 3. She signs up with that same email and lands in the group automatically.
-4. Tap **+** to add your first goals. Tip: in Safari, Share, **Add to Home Screen** makes it feel like an app.
+4. Each of you opens **Roadmap** (link on your dashboard, or in the sidebar on a computer) and taps your own plan under "Load my 2027 plan". It adds your goals, checkpoints, quarterly and monthly roadmap, weekly checklist and weekly rhythm to your own tab. Tap **+** to add more goals any time. Tip: in Safari, Share, **Add to Home Screen** makes it feel like an app.
 
 ## Run it on your computer
 

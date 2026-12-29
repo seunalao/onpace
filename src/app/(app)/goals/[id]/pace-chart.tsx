@@ -8,6 +8,7 @@ export function PaceChart({
   target,
   points,
   color,
+  checkpoints = [],
 }: {
   start: string;
   deadline: string;
@@ -16,6 +17,8 @@ export function PaceChart({
   /** Cumulative progress: [date, total so far], oldest first. */
   points: [string, number][];
   color: string;
+  /** The person's own plan points: [date, total by then]. */
+  checkpoints?: [string, number][];
 }) {
   const W = 320;
   const H = 150;
@@ -39,11 +42,16 @@ export function PaceChart({
   const area = `${line} L${x(end).toFixed(1)},${y(0)} L${x(start)},${y(0)} Z`;
   const [ex, ey] = pts[pts.length - 1];
 
+  // The plan: a straight line, or a line through each checkpoint.
+  const knots: [string, number][] = [[start, 0], ...[...checkpoints].sort((a, b) => a[0].localeCompare(b[0]))];
+  if (knots[knots.length - 1][0] < deadline) knots.push([deadline, target]);
+  const planPoints = knots.map(([d, v]) => `${x(d).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+
   return (
     <figure>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Your progress compared with the plan">
         <line x1={pad} y1={y(0)} x2={W - pad} y2={y(0)} stroke="#E5E7EB" />
-        <line x1={x(start)} y1={y(0)} x2={x(deadline)} y2={y(target)} stroke="#A0A8B8" strokeWidth={2} strokeDasharray="5 5" />
+        <polyline points={planPoints} fill="none" stroke="#A0A8B8" strokeWidth={2} strokeDasharray="5 5" />
         <path d={area} fill={color} opacity={0.12} />
         <path d={line} fill="none" stroke={color} strokeWidth={3} strokeLinejoin="round" />
         <circle cx={ex} cy={ey} r={5} fill="white" stroke={color} strokeWidth={3} />

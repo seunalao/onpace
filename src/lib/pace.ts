@@ -37,12 +37,20 @@ export type CheckIn = {
   task_id: string | null;
 };
 
+/**
+ * A roadmap item. It can belong to a goal or just to a person.
+ * With target_value it is a checkpoint: "have this much by the due date".
+ */
 export type Milestone = {
   id: string;
-  goal_id: string;
+  goal_id: string | null;
+  owner_user_id: string | null;
   title: string;
   due_date: string;
   done_at: string | null;
+  period: "quarter" | "month" | null;
+  target_value: number | null;
+  position: number;
 };
 
 export type Task = {
@@ -174,6 +182,7 @@ export function goalStats(
   let target: number;
   let actual: number;
   let expectedShare = elapsed; // share of the target you should have by now
+  let checkpoints: Milestone[] = [];
 
   if (goal.type === "habit") {
     target = habitTarget(goal.habit_frequency, goal.habit_times, goal.start_date, goal.deadline);
@@ -186,6 +195,12 @@ export function goalStats(
   } else {
     target = Number(goal.target_value);
     actual = mine.filter((c) => c.kind === "progress").reduce((sum, c) => sum + Number(c.value), 0);
+    // Planned checkpoints (for example "300 sign-ups by June") replace the
+    // straight-line plan with the person's own curve.
+    checkpoints = goalMilestones.filter((m) => m.target_value !== null);
+    if (checkpoints.length && target > 0) {
+      expectedShare = planCurve(goal, checkpoints, today) / target;
+    }
   }
 
   const progress = target > 0 ? clamp(actual / target, 0, 1) : 0;
@@ -194,8 +209,12 @@ export function goalStats(
   const daysLeft = Math.max(0, daysBetween(today, goal.deadline));
   const weeksLeft = Math.max(1, Math.round(daysLeft / 7));
   const plan = evenPlan(target, goal.start_date, goal.deadline);
-  // Catch-up plan: new_weekly = (target - actual) / weeks_left
-  const catchUpWeekly = Math.max(0, (target - actual) / weeksLeft);
+  // Catch-up plan: new_weekly = (target - actual) / weeks_left.
+  // With checkpoints, aim for the next checkpoint you have not reached.
+  const nextCheckpoint = checkpoints.find((m) => m.due_date >= today && Number(m.target_value) > actual);
+  const catchUpWeekly = nextCheckpoint
+    ? Math.max(0, (Number(nextCheckpoint.target_value) - actual) / Math.max(1, Math.round(daysBetween(today, nextCheckpoint.due_date) / 7)))
+    : Math.max(0, (target - actual) / weeksLeft);
 
   const behindBy = expectedShare - progress; // as a share, 0.15 = 15 points
   let status: Status;
@@ -204,7 +223,7 @@ export function goalStats(
   else if (behindBy > 0.03) status = "behind";
   else status = "onpace";
 
-  const nextMilestone = goalMilestones.find((m) => !m.done_at);
+  const nextMilestone = goalMilestones.find((m) => !m.done_at && m.target_value === null);
 
   return {
     target,
@@ -222,8 +241,32 @@ export function goalStats(
     habit,
     habitDates,
     milestones: goalMilestones,
+    checkpoints,
+    nextCheckpoint,
     nextMilestone,
   };
+}
+
+/**
+ * Where you should be on a date, following the checkpoints:
+ * a straight line from one checkpoint to the next.
+ */
+export function planCurve(goal: Goal, checkpoints: Milestone[], date: string) {
+  const knots: [string, number][] = [[goal.start_date, 0]];
+  for (const c of [...checkpoints].sort((a, b) => a.due_date.localeCompare(b.due_date))) {
+    knots.push([c.due_date, Number(c.target_value)]);
+  }
+  if (knots[knots.length - 1][0] < goal.deadline) knots.push([goal.deadline, Number(goal.target_value)]);
+  if (date <= knots[0][0]) return 0;
+  for (let i = 1; i < knots.length; i++) {
+    const [d0, v0] = knots[i - 1];
+    const [d1, v1] = knots[i];
+    if (date <= d1) {
+      const span = Math.max(1, daysBetween(d0, d1));
+      return v0 + ((v1 - v0) * daysBetween(d0, date)) / span;
+    }
+  }
+  return knots[knots.length - 1][1];
 }
 
 /** Average progress and status counts for a set of goals. */

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { Card, Ring, STATUS_HEX, STATUS_TEXT, StatusPill } from "@/components/ui";
-import { loadApp, ownerName } from "@/lib/data";
+import { loadApp, ownerName, type GoalWithStats } from "@/lib/data";
 import { addDays, formatDate, weekStart, yearInfo } from "@/lib/dates";
 import { amount, money, paceLine, streakText } from "@/lib/format";
 import {
@@ -19,6 +19,7 @@ import {
   toggleTask,
 } from "../../actions";
 import { PaceChart } from "./pace-chart";
+import type { CheckIn } from "@/lib/pace";
 
 export default async function GoalPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -90,7 +91,7 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
         </div>
         {data.today >= goal.start_date ? (
           <div className="mt-6">
-            <PaceChart start={goal.start_date} deadline={goal.deadline} today={data.today} target={s.target} points={points} color={color} />
+            <PaceChart start={goal.start_date} deadline={goal.deadline} today={data.today} target={s.target} points={points} color={color} checkpoints={s.checkpoints.map((c) => [c.due_date, Number(c.target_value)] as [string, number])} />
           </div>
         ) : (
           <p className="mt-4 text-muted">This goal starts on {formatDate(goal.start_date, { day: "numeric", month: "long" })}.</p>
@@ -158,12 +159,41 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
         </Card>
       )}
 
-      {/* Milestones */}
-      {goal.type === "milestones" && (
+      {/* Monthly tracker for money goals */}
+      {goal.type === "amount" && <MonthlyTracker goal={goal} checkIns={myCheckIns} today={data.today} />}
+
+      {/* Checkpoints: the person's own curve for amount and count goals */}
+      {s.checkpoints.length > 0 && (
         <Card>
-          <h2 className="text-lg font-bold">Milestones</h2>
+          <h2 className="text-lg font-bold">Checkpoints</h2>
+          <p className="mt-1 text-sm text-muted">Your plan follows these instead of a straight line. They tick by themselves.</p>
+          <ul className="mt-3 divide-y divide-ink/5">
+            {s.checkpoints.map((c) => {
+              const reached = s.actual >= Number(c.target_value);
+              return (
+                <li key={c.id} className="flex items-center gap-3 py-2.5">
+                  <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold ${reached ? "bg-onpace text-white" : "bg-page text-muted"}`}>
+                    {reached ? "✓" : "◎"}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p>{c.title}</p>
+                    <p className={`text-sm ${!reached && c.due_date < data.today ? "text-offtrack" : "text-muted"}`}>
+                      {amount(goal, Number(c.target_value))} by {formatDate(c.due_date)}
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
+
+      {/* Milestones and roadmap items */}
+      {(goal.type === "milestones" || s.milestones.some((m) => m.target_value === null)) && (
+        <Card>
+          <h2 className="text-lg font-bold">{goal.type === "milestones" ? "Milestones" : "Roadmap"}</h2>
           <ul className="mt-3 space-y-1">
-            {s.milestones.map((m) => (
+            {s.milestones.filter((m) => m.target_value === null).map((m) => (
               <li key={m.id}>
                 <form action={toggleMilestone} className="flex items-center gap-4 py-2">
                   <input type="hidden" name="milestone_id" value={m.id} />
@@ -172,7 +202,9 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
                   <div>
                     <p className={`font-semibold ${m.done_at ? "text-ink/40 line-through" : ""}`}>{m.title}</p>
                     <p className={`text-sm ${!m.done_at && m.due_date < data.today ? "text-offtrack" : "text-muted"}`}>
-                      {m.done_at ? `Done ${formatDate(m.done_at.slice(0, 10))}` : `Due ${formatDate(m.due_date)}`}
+                      {m.done_at
+                        ? `Done ${formatDate(m.done_at.slice(0, 10))}`
+                        : `${m.period === "month" ? formatDate(m.due_date, { month: "long" }) : `Q${Math.floor((Number(m.due_date.slice(5, 7)) - 1) / 3) + 1}`} · due ${formatDate(m.due_date)}`}
                     </p>
                   </div>
                 </form>
@@ -303,5 +335,52 @@ function HabitGrid({ dates, today, start, daily }: { dates: Set<string>; today: 
         return <span key={d} title={formatDate(d)} className={`aspect-square rounded-md ${cls}`} />;
       })}
     </div>
+  );
+}
+
+/** Month by month: the running total you planned versus what you have. */
+function MonthlyTracker({ goal, checkIns, today }: { goal: GoalWithStats; checkIns: CheckIn[]; today: string }) {
+  const startMonth = goal.start_date.slice(0, 7);
+  const months: string[] = [];
+  let mo = startMonth;
+  while (mo <= goal.deadline.slice(0, 7) && months.length < 36) {
+    months.push(mo);
+    const [y, m] = mo.split("-").map(Number);
+    mo = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+  }
+  const target = Number(goal.target_value);
+  const lastDay = (mo: string) => {
+    const [y, m] = mo.split("-").map(Number);
+    return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  };
+  const progress = checkIns.filter((c) => c.kind === "progress");
+  const perMonth = target / months.length;
+  return (
+    <Card>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-lg font-bold">Monthly tracker</h2>
+        <span className="text-sm text-muted">about {money(goal.unit, perMonth)} a month</span>
+      </div>
+      <p className="mt-1 text-sm text-muted">Amounts are running totals. A month ticks once your total reaches its number.</p>
+      <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {months.map((mo, i) => {
+          const end = lastDay(mo);
+          // An even split each month, as in a monthly savings tracker.
+          const plan = (target * (i + 1)) / months.length;
+          const saved = progress.filter((c) => c.date <= end).reduce((sum, c) => sum + Number(c.value), 0);
+          const started = mo <= today.slice(0, 7);
+          const hit = started && saved >= plan - 0.5;
+          return (
+            <li key={mo} className={`rounded-2xl px-3 py-2.5 ${hit ? "bg-onpace/10" : "bg-page"}`}>
+              <p className="flex items-center justify-between text-sm font-semibold">
+                {formatDate(`${mo}-01`, { month: "short" })}
+                {hit && <span className="text-onpace">✓</span>}
+              </p>
+              <p className="text-sm text-muted">{money(goal.unit, plan)}</p>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
   );
 }

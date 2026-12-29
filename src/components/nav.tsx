@@ -104,6 +104,7 @@ export function Sidebar({
       </div>
       <div className="mt-8 space-y-1">
         {link("/goals/new", "+ New goal")}
+        {link("/plan", "Roadmap")}
         {link("/alerts", "Alerts")}
         {link("/settings", "Reminders")}
         {link("/group/setup", groupName ? "Group settings" : "Create a group")}

@@ -4,7 +4,7 @@
 // It also keeps the free Supabase project awake.
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { addDays, formatDate, todayIn, weekday } from "@/lib/dates";
+import { addDays, formatDate, todayIn, weekStart, weekday } from "@/lib/dates";
 import { emailConfigured, emailLayout, esc, sendEmail } from "@/lib/email";
 import { amount, money, paceLine, percent, progressLine, streakText } from "@/lib/format";
 import { STATUS_LABEL, goalStats, summarize, type CheckIn, type Goal, type Milestone } from "@/lib/pace";
@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
   }
 
   const db = createAdminClient();
-  const [profiles, settings, members, groups, goals, checkIns, milestones, cheers] = await Promise.all([
+  const [profiles, settings, members, groups, goals, checkIns, milestones, cheers, checks, marks, rhythm] = await Promise.all([
     db.from("profiles").select("id, name, email, timezone"),
     db.from("notification_settings").select("*"),
     db.from("group_members").select("group_id, user_id, status, shares_goals"),
@@ -45,8 +45,11 @@ export async function GET(request: NextRequest) {
     db.from("check_ins").select("*"),
     db.from("milestones").select("*"),
     db.from("cheers").select("from_user_id, to_user_id, kind, created_at").gte("created_at", new Date(Date.now() - 7 * 86_400_000).toISOString()),
+    db.from("weekly_checks").select("id, owner_user_id, title").eq("archived", false).order("position"),
+    db.from("weekly_check_marks").select("check_id, week_start").gte("week_start", new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10)),
+    db.from("weekly_rhythm").select("user_id, weekday, plan"),
   ]);
-  const err = [profiles, settings, members, groups, goals, checkIns, milestones, cheers].find((r) => r.error)?.error;
+  const err = [profiles, settings, members, groups, goals, checkIns, milestones, cheers, checks, marks, rhythm].find((r) => r.error)?.error;
   if (err) return NextResponse.json({ error: err.message }, { status: 500 });
 
   if (!emailConfigured()) {
@@ -86,6 +89,24 @@ export async function GET(request: NextRequest) {
     const h2 = (t: string) => `<h2 style="font-size:16px;margin:20px 0 8px">${esc(t)}</h2>`;
     const pill = (st: keyof typeof STATUS_COLOR) =>
       `<span style="background:${STATUS_COLOR[st]};color:#fff;border-radius:99px;padding:2px 8px;font-size:12px;font-weight:600">${STATUS_LABEL[st]}</span>`;
+
+    // Today's line from the weekly rhythm.
+    const todaysRhythm = (rhythm.data ?? []).find((r) => r.user_id === person.id && r.weekday === weekday(today))?.plan;
+    if (s.daily && s.include_steps && todaysRhythm) {
+      sections.push(`<p style="background:#EEEEFB;border-radius:12px;padding:10px 12px"><b>Today:</b> ${esc(todaysRhythm)}</p>`);
+      textParts.push(`Today: ${todaysRhythm}`);
+    }
+
+    // Sunday: the weekly checklist review.
+    const myChecks = (checks.data ?? []).filter((c) => c.owner_user_id === person.id);
+    if (s.include_steps && weekday(today) === 0 && myChecks.length) {
+      const week = weekStart(today);
+      const ticked = new Set((marks.data ?? []).filter((m) => m.week_start === week).map((m) => m.check_id));
+      const done = myChecks.filter((c) => ticked.has(c.id)).length;
+      sections.push(h2(`Sunday review: ${done} of ${myChecks.length}`) + "<ul style='padding-left:18px'>" +
+        myChecks.map((c) => `<li style="${ticked.has(c.id) ? "color:#A0A8B8;text-decoration:line-through" : ""}">${esc(c.title)}</li>`).join("") + "</ul>");
+      textParts.push(`Sunday review: ${done} of ${myChecks.length} done`);
+    }
 
     // Daily: today's checklist with cues, 2-minute versions and streaks.
     if (s.daily && s.include_steps) {

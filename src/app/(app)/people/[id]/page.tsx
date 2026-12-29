@@ -3,6 +3,7 @@
 import { notFound, redirect } from "next/navigation";
 import { EmptyGoals, GoalCard } from "@/components/goal-card";
 import { PersonSwitcher } from "@/components/nav";
+import { RoadmapTeaser, WeeklyChecklist } from "@/components/plan";
 import { Avatar, Card, PageHeader, Ring, STATUS_HEX } from "@/components/ui";
 import { loadApp } from "@/lib/data";
 import { STATUS_LABEL, countsText } from "@/lib/pace";
@@ -50,6 +51,9 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
 
         {person.visible && (
           <section className="space-y-4">
+            {person.planTitle && <p className="text-muted">{person.planTitle}</p>}
+            <RoadmapTeaser person={person} today={data.today} href={`/plan/${person.id}`} />
+            <WeeklyChecklist person={person} today={data.today} editable={false} />
             <div className="flex items-baseline justify-between">
               <h2 className="text-2xl font-bold">{person.name}&apos;s goals</h2>
               <span className="text-muted">View only</span>

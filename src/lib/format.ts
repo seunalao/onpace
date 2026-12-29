@@ -38,7 +38,9 @@ export function streakText(s: GoalStats) {
 export function paceLine(goal: Goal, s: GoalStats) {
   if (s.status === "done") return "Goal reached. Well done!";
   if (s.habit.missedTwice) {
-    return `Missed ${goal.habit_title || "the habit"} twice. Try the 2-minute version`;
+    return goal.two_minute_version
+      ? `Missed ${goal.habit_title || "the habit"} twice. Try: ${goal.two_minute_version}`
+      : `Missed ${goal.habit_title || "the habit"} twice. A tiny version today counts`;
   }
   if (goal.type === "milestones") {
     return s.nextMilestone ? `Next: ${s.nextMilestone.title}` : "Add your milestones";

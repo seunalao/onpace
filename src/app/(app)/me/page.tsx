@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { EmptyGoals, GoalCard } from "@/components/goal-card";
 import { PersonSwitcher } from "@/components/nav";
+import { RoadmapTeaser, TodayRhythm, WeeklyChecklist } from "@/components/plan";
 import { Avatar, Card, PageHeader } from "@/components/ui";
 import { loadApp, type AppData, type GoalWithStats } from "@/lib/data";
 import { formatDate } from "@/lib/dates";
@@ -29,19 +30,34 @@ export default async function MePage() {
 
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         <div className="space-y-6">
+          <TodayRhythm person={me} today={today} />
           <TodayCard data={data} goals={habitGoals} />
-          {missed.map((g) => (
-            <div key={g.id} className="rounded-card border border-behind/30 bg-behind/10 p-5">
-              <p className="font-bold text-[#9A4A00]">Never miss twice</p>
-              <p className="mt-1 text-[#9A4A00]">
-                You missed {g.habit_title || g.title}{" "}
-                {g.habit_frequency === "daily" ? "two days in a row" : "two weeks in a row"}.{" "}
-                {g.two_minute_version
-                  ? `Just do the 2-minute version today: ${g.two_minute_version}.`
-                  : "Do a tiny version today to get back on track."}
+          {missed.length > 0 && (
+            <div className="rounded-card border border-behind/30 bg-behind/10 p-5 text-[#9A4A00]">
+              <p className="font-bold">Never miss twice</p>
+              <p className="mt-1">
+                {missed.length === 1 ? "This one slipped" : `${missed.length} habits slipped`} two times in a row. Just do a tiny version today to get back on track.
               </p>
+              <ul className="mt-2 list-disc space-y-1 pl-5">
+                {missed.map((g) => (
+                  <li key={g.id}>
+                    <Link href={`/goals/${g.id}`} className="underline-offset-2 hover:underline">
+                      {g.habit_title || g.title}
+                    </Link>
+                    {g.two_minute_version && <span>: {g.two_minute_version}</span>}
+                  </li>
+                ))}
+              </ul>
             </div>
-          ))}
+          )}
+          <WeeklyChecklist person={me} today={today} editable />
+          {me.roadmap.length > 0 ? (
+            <RoadmapTeaser person={me} today={today} href="/plan" />
+          ) : (
+            <Link href="/plan" className="block text-center font-semibold text-primary">
+              Load or build your yearly roadmap
+            </Link>
+          )}
         </div>
 
         <section className="space-y-4">

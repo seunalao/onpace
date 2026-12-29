@@ -9,6 +9,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { addDays, todayIn, weekStart } from "@/lib/dates";
 import { emailConfigured, emailLayout, esc, sendEmail } from "@/lib/email";
+import { PLAN_END, PLAN_START, PLANS } from "@/lib/plans-2027";
 
 export type FormState = { error?: string; ok?: string };
 
@@ -385,4 +386,189 @@ export async function updateName(_prev: FormState, f: FormData): Promise<FormSta
   if (error) return { error: error.message };
   refresh();
   return { ok: "Saved" };
+}
+
+// ---------------------------------------------------------------------------
+// Yearly plans: roadmap, weekly checklist, weekly rhythm
+// ---------------------------------------------------------------------------
+
+/** Loads one of the 2027 plans into MY account. Safe to tap twice. */
+export async function importPlan(f: FormData) {
+  const { supabase, user } = await session();
+  const plan = PLANS.find((p) => p.key === text(f, "plan"));
+  if (!plan) return;
+
+  const { data: existingGoals } = await supabase
+    .from("goals")
+    .select("id, title")
+    .eq("owner_user_id", user.id)
+    .eq("archived", false);
+  const have = new Set((existingGoals ?? []).map((g) => g.title));
+
+  for (const g of plan.goals) {
+    if (have.has(g.title)) continue;
+    const { data: goal, error } = await supabase
+      .from("goals")
+      .insert({
+        owner_user_id: user.id,
+        created_by: user.id,
+        title: g.title,
+        type: g.type,
+        area: g.area,
+        target_value: g.target ?? 0,
+        unit: g.unit ?? "",
+        start_date: PLAN_START,
+        deadline: PLAN_END,
+        identity_statement: g.identity ?? "",
+        habit_title: g.habit.title,
+        habit_frequency: g.habit.frequency,
+        habit_times: g.habit.frequency === "daily" ? 1 : g.habit.times ?? 1,
+        habit_stack: g.habit.stack ?? "",
+      })
+      .select("id")
+      .single();
+    if (error || !goal) continue;
+    if (g.items.length) {
+      await supabase.from("milestones").insert(
+        g.items.map((it, i) => ({
+          goal_id: goal.id,
+          title: it.title,
+          due_date: it.due,
+          period: it.period,
+          target_value: it.value ?? null,
+          position: i,
+        })),
+      );
+    }
+  }
+
+  // Roadmap items that are not tied to one goal.
+  const { data: existingItems } = await supabase
+    .from("milestones")
+    .select("title")
+    .eq("owner_user_id", user.id)
+    .is("goal_id", null);
+  const haveItems = new Set((existingItems ?? []).map((i) => i.title));
+  const newItems = plan.items.filter((it) => !haveItems.has(it.title));
+  if (newItems.length) {
+    await supabase.from("milestones").insert(
+      newItems.map((it, i) => ({
+        owner_user_id: user.id,
+        title: it.title,
+        due_date: it.due,
+        period: it.period,
+        position: i,
+      })),
+    );
+  }
+
+  // Weekly checklist.
+  const { data: existingChecks } = await supabase
+    .from("weekly_checks")
+    .select("title")
+    .eq("owner_user_id", user.id)
+    .eq("archived", false);
+  const haveChecks = new Set((existingChecks ?? []).map((c) => c.title));
+  const newChecks = plan.weeklyChecks.filter((t) => !haveChecks.has(t));
+  if (newChecks.length) {
+    await supabase
+      .from("weekly_checks")
+      .insert(newChecks.map((title, i) => ({ owner_user_id: user.id, title, position: (existingChecks?.length ?? 0) + i })));
+  }
+
+  // Weekly rhythm.
+  if (plan.rhythm) {
+    await supabase
+      .from("weekly_rhythm")
+      .upsert(plan.rhythm.map((p, weekday) => ({ user_id: user.id, weekday, plan: p })));
+  }
+
+  await supabase
+    .from("profiles")
+    .update({ plan_title: plan.planTitle, focus_note: plan.focusNote ?? "", quarter_themes: plan.quarterThemes })
+    .eq("id", user.id);
+
+  refresh();
+  redirect("/plan");
+}
+
+/** Ticks or unticks a weekly check for this week. */
+export async function toggleWeeklyCheck(f: FormData) {
+  const { supabase, today } = await session();
+  const checkId = text(f, "check_id");
+  const week = weekStart(today);
+  const { data: mark } = await supabase
+    .from("weekly_check_marks")
+    .select("check_id")
+    .eq("check_id", checkId)
+    .eq("week_start", week)
+    .maybeSingle();
+  if (mark) {
+    await supabase.from("weekly_check_marks").delete().eq("check_id", checkId).eq("week_start", week);
+  } else {
+    await supabase.from("weekly_check_marks").insert({ check_id: checkId, week_start: week });
+  }
+  refresh();
+}
+
+export async function addWeeklyCheck(_prev: FormState, f: FormData): Promise<FormState> {
+  const { supabase, user } = await session();
+  const title = text(f, "title");
+  if (!title) return { error: "Write the check first." };
+  const { error } = await supabase
+    .from("weekly_checks")
+    .insert({ owner_user_id: user.id, title, position: 99 });
+  if (error) return { error: error.message };
+  refresh();
+  return { ok: "Added" };
+}
+
+export async function removeWeeklyCheck(f: FormData) {
+  const { supabase } = await session();
+  // Archive instead of delete, so past weeks keep their history.
+  await supabase.from("weekly_checks").update({ archived: true }).eq("id", text(f, "check_id"));
+  refresh();
+}
+
+export async function saveRhythm(_prev: FormState, f: FormData): Promise<FormState> {
+  const { supabase, user } = await session();
+  const rows = Array.from({ length: 7 }, (_, weekday) => ({
+    user_id: user.id,
+    weekday,
+    plan: text(f, `day_${weekday}`),
+  }));
+  const { error } = await supabase.from("weekly_rhythm").upsert(rows);
+  if (error) return { error: error.message };
+  await supabase
+    .from("profiles")
+    .update({ focus_note: text(f, "focus_note"), plan_title: text(f, "plan_title") })
+    .eq("id", user.id);
+  refresh();
+  return { ok: "Saved" };
+}
+
+/** Adds a roadmap item, linked to a goal or just to me. */
+export async function addRoadmapItem(_prev: FormState, f: FormData): Promise<FormState> {
+  const { supabase, user } = await session();
+  const title = text(f, "title");
+  const due = text(f, "due_date");
+  const goalId = text(f, "goal_id");
+  if (!title || !due) return { error: "Add a title and a date." };
+  const { error } = await supabase.from("milestones").insert({
+    goal_id: goalId || null,
+    owner_user_id: goalId ? null : user.id,
+    title,
+    due_date: due,
+    period: text(f, "period") === "month" ? "month" : "quarter",
+    position: 99,
+  });
+  if (error) return { error: error.message };
+  refresh();
+  return { ok: "Added" };
+}
+
+export async function deleteMilestone(f: FormData) {
+  const { supabase } = await session();
+  await supabase.from("milestones").delete().eq("id", text(f, "milestone_id"));
+  refresh();
 }
