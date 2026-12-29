@@ -1,20 +1,22 @@
 // Small building blocks shared by several screens.
+import Image from "next/image";
 import type { ReactNode } from "react";
 import type { Status } from "@/lib/pace";
 import { STATUS_LABEL } from "@/lib/pace";
 
-// The Onpace logo: an indigo tile with an upward trend arrow, plus the name.
-export function Logo() {
+// The Onpace logo. The picture files are in the public folder.
+// Use onDark on dark backgrounds, where the name needs to be white.
+export function Logo({ onDark = false }: { onDark?: boolean }) {
   return (
-    <div className="flex items-center gap-3">
-      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-[#8B7CF6] text-white">
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M3 17l6-6 4 4 8-8" />
-          <path d="M15 7h6v6" />
-        </svg>
-      </div>
-      <span className="text-xl font-bold tracking-tight">Onpace</span>
-    </div>
+    <Image
+      src={onDark ? "/logo-on-dark.png" : "/logo.png"}
+      alt="Onpace"
+      width={672}
+      height={160}
+      unoptimized
+      loading="eager"
+      className="h-10 w-auto self-start"
+    />
   );
 }
 
