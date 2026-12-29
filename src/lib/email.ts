@@ -1,28 +1,32 @@
-// Sends email through Resend (resend.com) using its web API.
-// No extra library needed: it is one web request.
+// Sends email through your Gmail account (the same one Supabase uses for
+// sign-in links), using an app password. Free, no domain needed, and it can
+// email anyone. Gmail allows about 500 emails a day, plenty for a family.
+import nodemailer from "nodemailer";
 
 export function emailConfigured() {
-  return Boolean(process.env.RESEND_API_KEY);
+  return Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);
 }
 
+let transport: ReturnType<typeof nodemailer.createTransport> | null = null;
+
 export async function sendEmail(to: string, subject: string, html: string, text: string) {
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-      "Content-Type": "application/json",
+  transport ??= nodemailer.createTransport({
+    host: "smtp.gmail.com",
+    port: 465,
+    secure: true,
+    auth: {
+      user: process.env.GMAIL_USER,
+      // Google shows app passwords with spaces; Gmail accepts it either way.
+      pass: process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, ""),
     },
-    body: JSON.stringify({
-      from: process.env.EMAIL_FROM || "Onpace <onboarding@resend.dev>",
-      to: [to],
-      subject,
-      html,
-      text,
-    }),
   });
-  if (!res.ok) {
-    throw new Error(`Resend said ${res.status}: ${await res.text()}`);
-  }
+  await transport.sendMail({
+    from: { name: "Onpace", address: process.env.GMAIL_USER! },
+    to,
+    subject,
+    html,
+    text,
+  });
 }
 
 /** Makes text safe to put inside an email's HTML. */

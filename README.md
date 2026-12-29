@@ -2,7 +2,7 @@
 
 A simple goal tracker for individuals and small groups such as a family. Yearly goals become weekly targets and tiny daily habits, and everyone can see if they are on pace.
 
-Stack: Next.js (App Router) with TypeScript and Tailwind CSS, Supabase, Resend, Vercel Hobby.
+Stack: Next.js (App Router) with TypeScript and Tailwind CSS, Supabase, Gmail (for emails), Vercel Hobby.
 
 ## Build progress
 
@@ -13,7 +13,7 @@ Stack: Next.js (App Router) with TypeScript and Tailwind CSS, Supabase, Resend, 
 - [x] Step 5: Check-ins and my dashboard
 - [x] Step 6: Goal detail with pace chart and habit grid
 - [x] Step 7: Group overview, member view, cheers, desktop sidebar
-- [x] Step 8: Reminder settings, Resend and the daily job
+- [x] Step 8: Reminder settings, emails and the daily job
 - [ ] Step 9: Real use for one week, then polish
 
 ## Where things live
@@ -43,26 +43,27 @@ Stack: Next.js (App Router) with TypeScript and Tailwind CSS, Supabase, Resend, 
 
 ## Setup checklist (do these in order)
 
-### 1. Supabase (database and sign in)
+### 1. A Gmail app password (for all emails)
+
+Supabase's free built-in email only reaches people on your Supabase team, 2 an hour, and locks the templates. So all emails (sign-in links, invites and reminders) go out through your Gmail. It is free, needs no domain, and can email anyone.
+
+1. myaccount.google.com, **Security**: turn on **2-Step Verification**.
+2. myaccount.google.com/apppasswords: create one called `Onpace` and copy the 16-letter password. It is not your normal password.
+
+### 2. Supabase (database and sign in)
 
 1. Go to supabase.com, sign up (GitHub sign in is easiest) and click **New project**. Name it `onpace`, set a strong database password (save it in your password manager), pick the closest region (for Nigeria, London or Frankfurt). Free plan.
 2. Left menu, **SQL Editor**, **New query**. Paste everything from `supabase/001_profiles.sql`, click **Run**. Then do the same, one at a time and in order, with `002_groups_goals_reminders.sql` and `003_plans.sql`. Each should say "Success. No rows returned".
-3. **Authentication**, **Emails**. Edit both **Confirm signup** and **Magic link**: replace `{{ .ConfirmationURL }}` with
+3. **Authentication**, **Emails**, **Set up SMTP**. Turn on custom SMTP: sender email and username are your Gmail address, sender name `Onpace`, host `smtp.gmail.com`, port `465`, password the app password. Save.
+4. Still in **Emails**, open **Confirm signup** and **Magic link**, click **Source**, and replace `{{ .ConfirmationURL }}` in the link with
 
    ```
    {{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email
    ```
 
-   and click **Save**. This makes the link work even when your phone opens it in a different browser.
-4. **Authentication**, **URL Configuration**. Set **Site URL** to your Vercel address (you get it in part 3, come back then). Under **Redirect URLs** add `http://localhost:3000/**` and your exact Vercel address with `/**` at the end, for example `https://onpace-xxxx.vercel.app/**`. Never use a wildcard like `https://*.vercel.app/**`: anyone can host a site on vercel.app, and the sign-in link would be allowed to go there.
-5. Click **Connect** at the top (or **Project Settings**, **API Keys**) and copy three things: the **Project URL**, the **Publishable key** (`sb_publishable_...`) and the **Secret key** (`sb_secret_...`). Keep the secret key private.
-
-### 2. Resend (reminder emails)
-
-1. Go to resend.com and sign up with the email you want your own reminders sent to.
-2. **API Keys**, **Create API Key** (Sending access is enough). Copy it (`re_...`).
-3. Until you own a domain, Resend only delivers to your own address, from `onboarding@resend.dev`. To email your wife too, buy a cheap domain (about $10 a year), then in Resend open **Domains**, **Add Domain**, and add the DNS records it shows at your domain seller. Once verified, use an address on it, for example `Onpace <hello@yourdomain.com>`.
-4. Optional but recommended once you have a domain: Supabase's built-in sender only sends a few sign-in emails an hour. In Supabase open **Authentication**, **Emails**, **SMTP Settings**, turn on custom SMTP and enter host `smtp.resend.com`, port `465`, username `resend`, password your Resend API key, and your domain address as the sender.
+   then save each. This makes the link work even when your phone opens it in a different browser.
+5. **Authentication**, **URL Configuration**. Under **Redirect URLs** add `http://localhost:3000/**`. After part 3 you will add your exact Vercel address here too, and set it as **Site URL**. Never use a wildcard like `https://*.vercel.app/**`: anyone can host a site on vercel.app, and the sign-in link would be allowed to go there.
+6. **Project Settings**, **API Keys** (or the **Connect** button) and copy three things: the **Project URL**, the **Publishable key** (`sb_publishable_...`) and the **Secret key** (`sb_secret_...`). Keep the secret key private.
 
 ### 3. Vercel (hosting and the daily job)
 
@@ -74,13 +75,14 @@ Stack: Next.js (App Router) with TypeScript and Tailwind CSS, Supabase, Resend, 
    | `NEXT_PUBLIC_SUPABASE_URL` | Supabase Project URL |
    | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase Publishable key |
    | `SUPABASE_SECRET_KEY` | Supabase Secret key |
-   | `RESEND_API_KEY` | Resend API key |
-   | `EMAIL_FROM` | `Onpace <onboarding@resend.dev>` for now, your domain address later |
+   | `GMAIL_USER` | Your Gmail address |
+   | `GMAIL_APP_PASSWORD` | The 16-letter Gmail app password |
    | `CRON_SECRET` | Any long random text (mash the keyboard, 30+ characters) |
-   | `APP_URL` | Your Vercel address, for example `https://onpace-xxxx.vercel.app` (add after the first deploy, then redeploy) |
 
-3. Click **Deploy**. Copy the address you get and finish Supabase step 1.4 (Site URL and the exact redirect URL) and the `APP_URL` variable, then **Deployments**, latest, **Redeploy**.
-4. The daily job is set in `vercel.json` and turns on by itself. It runs once a day at 05:00 UTC (6 am in Lagos; Vercel may run it any time within that hour). To test it now: **Settings**, **Cron Jobs**, **Run**.
+3. Click **Deploy**. When it finishes, copy your address (for example `https://onpace-xxxx.vercel.app`, shown under **Domains**).
+4. Back in Vercel, add one more variable, `APP_URL`, with that address. Then **Deployments**, the latest one, **...**, **Redeploy**.
+5. In Supabase, **Authentication**, **URL Configuration**: set **Site URL** to that address, and add it with `/**` at the end under **Redirect URLs** (for example `https://onpace-xxxx.vercel.app/**`).
+6. The daily job is set in `vercel.json` and turns on by itself. It runs once a day at 05:00 UTC (6 am in Lagos; Vercel may run it any time within that hour). To test it now: **Settings**, **Cron Jobs**, **Run**.
 
 ### 4. Start using it
 

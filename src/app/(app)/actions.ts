@@ -90,7 +90,7 @@ export async function inviteMember(_prev: FormState, f: FormData): Promise<FormS
     return { error: error.message.includes("duplicate") ? "That email is already invited." : error.message };
   }
 
-  // Send an invite email if Resend is set up (step 8). Otherwise the
+  // Send an invite email if Gmail sending is set up. Otherwise the
   // person can simply sign up with this email and they join automatically.
   let note = `Invited. Ask them to sign up at Onpace with ${email}.`;
   if (emailConfigured()) {
