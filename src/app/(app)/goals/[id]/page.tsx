@@ -96,7 +96,7 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
         ) : (
           <p className="mt-4 text-muted">This goal starts on {formatDate(goal.start_date, { day: "numeric", month: "long" })}.</p>
         )}
-        {(goal.type === "amount" || goal.type === "count") && s.status !== "done" && (
+        {(goal.type === "count" || (goal.type === "amount" && goal.area === "Financial")) && s.status !== "done" && (
           <div className="mt-5 grid grid-cols-3 gap-2 text-center">
             {(goal.type === "amount"
               ? [
@@ -160,7 +160,7 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
       )}
 
       {/* Monthly tracker for money goals */}
-      {goal.type === "amount" && <MonthlyTracker goal={goal} checkIns={myCheckIns} today={data.today} />}
+      {goal.type === "amount" && goal.area === "Financial" && <MonthlyTracker goal={goal} checkIns={myCheckIns} today={data.today} />}
 
       {/* Checkpoints: the person's own curve for amount and count goals */}
       {s.checkpoints.length > 0 && (

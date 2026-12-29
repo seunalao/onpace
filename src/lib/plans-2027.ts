@@ -19,6 +19,8 @@ export type PlanGoal = {
   area: string;
   target?: number;
   unit?: string;
+  /** Where you already are on day one, logged as the first progress entry. */
+  startValue?: number;
   identity?: string;
   habit: {
     title: string;
@@ -215,11 +217,18 @@ const godsfavour: PlanTemplate = {
   ],
   goals: [
     {
-      title: "Triple my current income",
-      type: "milestones",
+      // Seun, 29 Dec 2026: her current income is about ₦450,000 a month.
+      // The starting point is a checkpoint at the start, so the plan line runs
+      // from ₦450,000 to ₦1,350,000 a month. Log each raise or new income as progress.
+      title: "Triple my income: ₦450,000 to ₦1,350,000 a month",
+      type: "amount",
       area: "Career",
+      target: 1350000,
+      unit: "₦",
+      startValue: 450000,
       habit: { title: "Send a job application or career outreach", frequency: "weekly", times: 5 },
       items: [
+        m(START, "Starting income: ₦450,000 a month", 450000),
         q(Q1, "Update my CV and LinkedIn profile for finance opportunities"),
         q(Q1, "Reposition my Upwork profile and start pitching"),
         q(Q1, "Begin intentional outreach to companies and finance professionals"),
@@ -228,7 +237,7 @@ const godsfavour: PlanTemplate = {
         q(Q3, "Push towards my target finance role"),
         q(Q3, "Grow my freelance client base"),
         q(Q4, "Review my career and income milestones"),
-        q(Q4, "Push to achieve my triple-income target"),
+        q(Q4, "Push to achieve my triple-income target", 1350000),
       ],
     },
     {
@@ -255,11 +264,18 @@ const godsfavour: PlanTemplate = {
       items: [q(Q2, "Complete at least three books by June", 3), q(Q4, "Complete my six-book target", 6)],
     },
     {
+      // Her plan: 36 workout sessions per quarter (144 for the year).
       title: "Work out 36 times a quarter",
       type: "habit",
       area: "Physical",
+      target: 144,
       habit: { title: "Work out", frequency: "weekly", times: 3 },
-      items: [],
+      items: [
+        q(Q1, "36 workouts by the end of March", 36),
+        q(Q2, "72 workouts by the end of June", 72),
+        q(Q3, "108 workouts by the end of September", 108),
+        q(Q4, "144 workouts by the end of December", 144),
+      ],
     },
     {
       title: "Publish 48 videos",

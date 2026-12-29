@@ -185,8 +185,17 @@ export function goalStats(
   let checkpoints: Milestone[] = [];
 
   if (goal.type === "habit") {
-    target = habitTarget(goal.habit_frequency, goal.habit_times, goal.start_date, goal.deadline);
+    // A habit's total can be set by hand (for example 36 workouts a quarter = 144),
+    // otherwise it comes from how often: every day, or N times a week.
+    target =
+      Number(goal.target_value) > 0
+        ? Number(goal.target_value)
+        : habitTarget(goal.habit_frequency, goal.habit_times, goal.start_date, goal.deadline);
     actual = habitDates.size;
+    checkpoints = goalMilestones.filter((m) => m.target_value !== null);
+    if (checkpoints.length && target > 0) {
+      expectedShare = planCurve(goal, checkpoints, today) / target;
+    }
   } else if (goal.type === "milestones") {
     target = goalMilestones.length;
     actual = goalMilestones.filter((m) => m.done_at).length;
@@ -256,7 +265,8 @@ export function planCurve(goal: Goal, checkpoints: Milestone[], date: string) {
   for (const c of [...checkpoints].sort((a, b) => a.due_date.localeCompare(b.due_date))) {
     knots.push([c.due_date, Number(c.target_value)]);
   }
-  if (knots[knots.length - 1][0] < goal.deadline) knots.push([goal.deadline, Number(goal.target_value)]);
+  const last = knots[knots.length - 1];
+  if (last[0] < goal.deadline) knots.push([goal.deadline, Number(goal.target_value) || last[1]]);
   if (date <= knots[0][0]) return 0;
   for (let i = 1; i < knots.length; i++) {
     const [d0, v0] = knots[i - 1];

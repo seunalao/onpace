@@ -428,6 +428,16 @@ export async function importPlan(f: FormData) {
       .select("id")
       .single();
     if (error || !goal) continue;
+    if (g.startValue) {
+      await supabase.from("check_ins").insert({
+        goal_id: goal.id,
+        user_id: user.id,
+        kind: "progress",
+        date: PLAN_START,
+        value: g.startValue,
+        note: "Starting point",
+      });
+    }
     if (g.items.length) {
       await supabase.from("milestones").insert(
         g.items.map((it, i) => ({

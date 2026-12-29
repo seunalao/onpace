@@ -20,7 +20,9 @@ export function amount(goal: Goal, n: number) {
 
 /** The grey line under the title: "₦4,900,000 saved", "23 of 40 topics". */
 export function progressLine(goal: Goal, s: GoalStats) {
-  if (goal.type === "amount") return `${money(goal.unit || "₦", s.actual)} saved`;
+  if (goal.type === "amount") {
+    return `${money(goal.unit || "₦", s.actual)} ${goal.area === "Financial" ? "saved" : "so far"}`;
+  }
   if (goal.type === "count") return `${round1(s.actual)} of ${amount(goal, s.target)}`;
   if (goal.type === "habit") {
     const word = goal.habit_frequency === "daily" ? "days" : "sessions";
@@ -54,6 +56,7 @@ export function paceLine(goal: Goal, s: GoalStats) {
   if (s.gap > 0) {
     return `${amount(goal, gapAbs)} ahead of plan`;
   }
+  if (goal.type === "amount" && goal.area !== "Financial") return `${amount(goal, gapAbs)} behind plan`;
   const catchUp =
     goal.type === "amount"
       ? `New weekly target ${money(goal.unit || "₦", s.catchUpWeekly)}`
