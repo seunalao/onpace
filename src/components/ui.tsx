@@ -36,7 +36,7 @@ export function Field({
   );
 }
 
-// The big indigo button.
+// The big purple button.
 export function PrimaryButton({
   children,
   pending,
@@ -48,7 +48,7 @@ export function PrimaryButton({
     <button
       type="submit"
       disabled={pending}
-      className="w-full rounded-2xl bg-primary px-4 py-4 text-base font-bold text-white transition hover:brightness-110 disabled:opacity-60"
+      className="w-full rounded-2xl bg-primary px-4 py-4 text-base font-bold text-white transition hover:brightness-150 disabled:opacity-60"
     >
       {pending ? "Sending..." : children}
     </button>
@@ -140,7 +140,7 @@ export function PaceBar({ progress, expected, status }: { progress: number; expe
 /** A circle that fills up. value is 0 to 1. */
 export function Ring({
   value,
-  color = "#5B5BD6",
+  color = "#200179",
   size = 96,
   stroke = 9,
   label,
@@ -179,7 +179,7 @@ export function Ring({
   );
 }
 
-const AVATAR_COLORS = ["bg-primary", "bg-[#E0609A]", "bg-[#0EA5E9]", "bg-[#22A06B]", "bg-[#F59E0B]", "bg-[#8B5CF6]", "bg-[#14B8A6]", "bg-[#E5484D]"];
+const AVATAR_COLORS = ["bg-[#5B5BD6]", "bg-[#E0609A]", "bg-[#0EA5E9]", "bg-[#22A06B]", "bg-[#F59E0B]", "bg-[#8B5CF6]", "bg-[#14B8A6]", "bg-[#E5484D]"];
 
 export function Avatar({ name, index = 0, size = "h-10 w-10 text-base" }: { name: string; index?: number; size?: string }) {
   return (

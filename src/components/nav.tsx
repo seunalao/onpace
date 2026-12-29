@@ -65,18 +65,18 @@ export function Sidebar({
     <Link
       key={href}
       href={href}
-      className={`flex items-center gap-3 rounded-2xl px-4 py-3 transition ${active ? "bg-primary" : "hover:bg-white/5"}`}
+      className={`flex items-center gap-3 rounded-2xl px-4 py-3 transition ${active ? "bg-white" : "hover:bg-white/5"}`}
     >
       <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-bold text-white ${color}`}>
         {letter}
       </span>
       <span className="min-w-0">
-        <span className="block truncate font-semibold text-white">{name}</span>
-        <span className="block truncate text-sm text-white/60">{sub}</span>
+        <span className={`block truncate font-semibold ${active ? "text-primary" : "text-white"}`}>{name}</span>
+        <span className={`block truncate text-sm ${active ? "text-muted" : "text-white/60"}`}>{sub}</span>
       </span>
     </Link>
   );
-  const colors = ["bg-primary", "bg-[#E0609A]", "bg-[#22A06B]", "bg-[#F59E0B]", "bg-[#8B5CF6]", "bg-[#14B8A6]", "bg-[#E5484D]", "bg-[#0EA5E9]"];
+  const colors = ["bg-[#5B5BD6]", "bg-[#E0609A]", "bg-[#22A06B]", "bg-[#F59E0B]", "bg-[#8B5CF6]", "bg-[#14B8A6]", "bg-[#E5484D]", "bg-[#0EA5E9]"];
   const link = (href: string, label: string) => (
     <Link key={href} href={href} className={`block rounded-xl px-4 py-2 ${path.startsWith(href) ? "text-white" : "text-white/60 hover:text-white"}`}>
       {label}
