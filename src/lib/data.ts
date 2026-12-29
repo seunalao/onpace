@@ -81,12 +81,19 @@ export const loadApp = cache(async () => {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from("profiles")
     .select(PROFILE_COLS)
     .eq("id", user.id)
-    .single<Profile>();
-  if (!profile) redirect("/login");
+    .maybeSingle<Profile>();
+  // Signed in but no profile: show what went wrong instead of sending the
+  // person back to log in (which would bounce straight back here forever).
+  if (!profile) {
+    const reason = profileError
+      ? `The database said: ${profileError.message}`
+      : "Your account has no profile row.";
+    redirect(`/setup-problem?reason=${encodeURIComponent(reason)}`);
+  }
 
   // My place in a group. If I have none yet, join any group that invited me.
   let { data: myMembership } = await supabase
