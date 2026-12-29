@@ -83,9 +83,7 @@ export function Sidebar({
 
   return (
     <aside className="sticky top-0 hidden h-screen w-72 shrink-0 flex-col bg-ink p-5 lg:flex">
-      <div className="[&_span]:text-white">
-        <Logo />
-      </div>
+      <Logo onDark />
       {groupName && (
         <p className="mt-8 px-4 text-xs font-semibold uppercase tracking-wider text-white/50">{groupName}</p>
       )}
