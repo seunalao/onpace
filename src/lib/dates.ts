@@ -3,6 +3,21 @@
 
 const DAY = 86_400_000;
 
+/**
+ * The day Onpace starts counting. Before this day nothing is measured:
+ * no pace, no streaks, no missed habits, no ticks and no goal emails.
+ * Goals saved with an earlier start date begin on this day instead.
+ */
+export const COUNT_FROM = "2027-01-01";
+
+/** The first moment of that day, in Nigerian time. */
+export const COUNT_FROM_TIME = `${COUNT_FROM}T00:00:00+01:00`;
+
+/** Has counting begun on this date? */
+export function hasBegun(today: string): boolean {
+  return today >= COUNT_FROM;
+}
+
 export function todayIn(timeZone: string): string {
   // en-CA formats dates as YYYY-MM-DD.
   return new Intl.DateTimeFormat("en-CA", {
@@ -39,6 +54,8 @@ export function weekStart(date: string): string {
 
 /** Where we are in the calendar year: day, week (1 to 52) and % elapsed. */
 export function yearInfo(today: string) {
+  // Before the first day, the year we track has not started yet.
+  if (!hasBegun(today)) return { year: Number(COUNT_FROM.slice(0, 4)), week: 0, elapsed: 0 };
   const year = Number(today.slice(0, 4));
   const dayOfYear = daysBetween(`${year}-01-01`, today) + 1;
   const daysInYear = daysBetween(`${year}-01-01`, `${year + 1}-01-01`);

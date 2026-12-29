@@ -6,7 +6,7 @@ import { ActionForm } from "@/components/action-form";
 import { TickButton } from "@/components/tick-button";
 import { Card, Ring, STATUS_HEX, STATUS_TEXT, StatusPill } from "@/components/ui";
 import { loadApp, ownerName, type GoalWithStats } from "@/lib/data";
-import { addDays, formatDate, weekStart, yearInfo } from "@/lib/dates";
+import { addDays, formatDate, hasBegun, weekStart, yearInfo } from "@/lib/dates";
 import { amount, money, paceLine, streakText } from "@/lib/format";
 import {
   addMilestone,
@@ -33,14 +33,17 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
   const isGroupGoal = goal.owner_user_id === null;
   const canCheckIn = goal.owner_user_id === me || isGroupGoal;
   const canEdit = goal.owner_user_id === me || (isGroupGoal && (goal.created_by === me || data.myMembership?.role === "admin"));
+  const started = s.status !== "upcoming";
   const color = STATUS_HEX[s.status];
   const backHref = isGroupGoal ? "/group" : goal.owner_user_id === me ? "/me" : `/people/${goal.owner_user_id}`;
 
   // Points for the chart: running total by date.
   const myCheckIns = data.checkIns.filter((c) => c.goal_id === goal.id);
+  // Only what was logged from the start date on counts towards the goal.
+  const counted = myCheckIns.filter((c) => c.date >= goal.start_date);
   const values = new Map<string, number>();
   if (goal.type === "amount" || goal.type === "count") {
-    for (const c of myCheckIns.filter((c) => c.kind === "progress")) values.set(c.date, (values.get(c.date) ?? 0) + Number(c.value));
+    for (const c of counted.filter((c) => c.kind === "progress")) values.set(c.date, (values.get(c.date) ?? 0) + Number(c.value));
   } else if (goal.type === "habit") {
     for (const d of s.habitDates) values.set(d, 1);
   } else {
@@ -90,15 +93,15 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
           </div>
           <Ring value={s.progress} color={color} size={100} />
         </div>
-        {data.today >= goal.start_date ? (
+        {started ? (
           <div className="mt-6">
             <PaceChart start={goal.start_date} deadline={goal.deadline} today={data.today} target={s.target} points={points} color={color} checkpoints={s.checkpoints.map((c) => [c.due_date, Number(c.target_value)] as [string, number])} />
           </div>
         ) : (
-          <p className="mt-4 text-muted">This goal starts on {formatDate(goal.start_date, { day: "numeric", month: "long" })}.</p>
+          <p className="mt-4 text-muted">Nothing is counted before then.</p>
         )}
         {(goal.type === "count" || (goal.type === "amount" && goal.area === "Financial")) && s.status !== "done" && (
-          <div className="mt-5 grid grid-cols-3 gap-2 text-center">
+          <div className={`mt-5 grid gap-2 text-center ${started ? "grid-cols-3" : "grid-cols-2"}`}>
             {(goal.type === "amount"
               ? [
                   ["a day", s.plan.perDay],
@@ -110,7 +113,7 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
                   ["a month (plan)", s.plan.perMonth],
                   ["a week to catch up", s.catchUpWeekly],
                 ]
-            ).map(([label, v]) => (
+            ).filter(([label]) => started || label !== "a week to catch up").map(([label, v]) => (
               <div key={label as string} className="rounded-2xl bg-page px-2 py-3">
                 <p className="text-xs text-muted">{label}</p>
                 <p className="mt-1 font-bold">{goal.type === "amount" ? money(goal.unit, v as number) : Math.round((v as number) * 10) / 10}</p>
@@ -121,10 +124,11 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
       </Card>
 
       {/* Log an amount or a count */}
-      {canCheckIn && (goal.type === "amount" || goal.type === "count") && (
+      {canCheckIn && (started || recent.length > 0) && (goal.type === "amount" || goal.type === "count") && (
         <Card>
           <h2 className="text-lg font-bold">Log progress</h2>
-          <ActionForm
+          {!started && <p className="mt-1 text-sm text-muted">Entries from before the start date do not count.</p>}
+          {started && <ActionForm
             action={logProgress}
             submit="Add"
             className="mt-3 grid grid-cols-[1fr_auto] gap-3 [&>p]:col-span-2"
@@ -138,7 +142,7 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
               placeholder={goal.type === "amount" ? `${goal.unit} amount` : `How many ${goal.unit}`}
               className="min-w-0 rounded-2xl border border-ink/10 px-4 py-3 outline-none focus:border-primary"
             />
-          </ActionForm>
+          </ActionForm>}
           {recent.length > 0 && (
             <ul className="mt-4 divide-y divide-ink/5 text-sm">
               {recent.map((c) => (
@@ -161,7 +165,7 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
       )}
 
       {/* Monthly tracker for money goals */}
-      {goal.type === "amount" && goal.area === "Financial" && <MonthlyTracker goal={goal} checkIns={myCheckIns} today={data.today} />}
+      {goal.type === "amount" && goal.area === "Financial" && <MonthlyTracker goal={goal} checkIns={counted} today={data.today} />}
 
       {/* Checkpoints: the person's own curve for amount and count goals */}
       {s.checkpoints.length > 0 && (
@@ -199,7 +203,7 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
                 <form action={toggleMilestone} className="flex items-center gap-4 py-2">
                   <input type="hidden" name="milestone_id" value={m.id} />
                   <input type="hidden" name="done" value={m.done_at ? "1" : "0"} />
-                  <TickButton done={Boolean(m.done_at)} disabled={!canCheckIn} label={m.title} />
+                  <TickButton done={Boolean(m.done_at)} disabled={!canCheckIn || (!started && !m.done_at)} label={m.title} />
                   <div>
                     <p className={`font-semibold ${m.done_at ? "text-ink/40 line-through" : ""}`}>{m.title}</p>
                     <p className={`text-sm ${!m.done_at && m.due_date < data.today ? "text-offtrack" : "text-muted"}`}>
@@ -227,7 +231,7 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
         <Card>
           <div className="flex items-baseline justify-between">
             <h2 className="text-lg font-bold">This week</h2>
-            <span className="text-muted">Week {yearInfo(data.today).week}</span>
+            <span className="text-muted">{hasBegun(data.today) && `Week ${yearInfo(data.today).week}`}</span>
           </div>
           {weekTasks.length === 0 && (
             <p className="mt-2 text-sm text-muted">
@@ -239,7 +243,7 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
               <li key={t.id} className="flex items-center gap-4 py-2">
                 <form action={toggleTask}>
                   <input type="hidden" name="task_id" value={t.id} />
-                  <TickButton done={Boolean(t.done_at)} disabled={!canCheckIn} label={t.title} />
+                  <TickButton done={Boolean(t.done_at)} disabled={!canCheckIn || (!started && !t.done_at)} label={t.title} />
                 </form>
                 <div className="min-w-0 flex-1">
                   <p className={`font-semibold ${t.done_at ? "text-ink/40 line-through" : ""}`}>{t.title}</p>
@@ -284,9 +288,9 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
           {goal.two_minute_version && <p className="mt-1 text-sm text-muted">Busy day? {goal.two_minute_version}</p>}
           <HabitGrid dates={s.habitDates} today={data.today} start={goal.start_date} daily={goal.habit_frequency === "daily"} />
           <p className="mt-3 text-sm text-muted">
-            Last 4 weeks. {s.habit.missedTwice ? "Missed twice. Do the 2-minute version today." : streakText(s) || "Missing once is fine. Never miss twice."}
+            {!started ? "Starts filling in once the goal begins." : <>Last 4 weeks. {s.habit.missedTwice ? "Missed twice. Do the 2-minute version today." : streakText(s) || "Missing once is fine. Never miss twice."}</>}
           </p>
-          {canCheckIn && data.today >= goal.start_date && (
+          {canCheckIn && started && (
             <form action={toggleHabit} className="mt-4">
               <input type="hidden" name="goal_id" value={goal.id} />
               <button className={`w-full rounded-2xl px-4 py-3 font-bold ${s.habit.doneToday ? "border border-ink/10 bg-white" : "bg-onpace text-white"}`}>

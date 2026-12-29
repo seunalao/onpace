@@ -7,7 +7,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient, signedInUser } from "@/lib/supabase/server";
-import { addDays, todayIn, weekStart } from "@/lib/dates";
+import { COUNT_FROM_TIME, addDays, hasBegun, todayIn, weekStart } from "@/lib/dates";
 import { emailConfigured, emailLayout, esc, sendEmail } from "@/lib/email";
 import { PLAN_END, PLAN_START, PLANS } from "@/lib/plans-2027";
 
@@ -213,7 +213,7 @@ export async function toggleHabit(f: FormData) {
   const { supabase, user, today } = await session();
   const goalId = text(f, "goal_id");
   const date = text(f, "date") || today;
-  if (date > today) return;
+  if (date > today || !hasBegun(date)) return;
   const { data: existing } = await supabase
     .from("check_ins")
     .select("id")
@@ -235,6 +235,7 @@ export async function toggleHabit(f: FormData) {
 /** Logs an amount saved or a count done. */
 export async function logProgress(_prev: FormState, f: FormData): Promise<FormState> {
   const { supabase, user, today } = await session();
+  if (!hasBegun(today)) return { error: "Counting starts on 1 January." };
   const value = num(f, "value");
   if (!value) return { error: "Enter a number." };
   const { error } = await supabase.from("check_ins").insert({
@@ -285,6 +286,7 @@ export async function toggleTask(f: FormData) {
     await supabase.from("tasks").update({ done_at: null }).eq("id", taskId);
     await supabase.from("check_ins").delete().eq("task_id", taskId);
   } else {
+    if (!hasBegun(today)) return;
     await supabase.from("tasks").update({ done_at: new Date().toISOString() }).eq("id", taskId);
     if (goalType === "count") {
       await supabase.from("check_ins").insert({
@@ -308,9 +310,11 @@ export async function deleteTask(f: FormData) {
 }
 
 export async function toggleMilestone(f: FormData) {
-  const { supabase } = await session();
+  const { supabase, today } = await session();
   const id = text(f, "milestone_id");
   const done = f.get("done") === "1";
+  // Before the first day you can untick, but not tick.
+  if (!done && !hasBegun(today)) return;
   await supabase
     .from("milestones")
     .update({ done_at: done ? null : new Date().toISOString() })
@@ -503,17 +507,21 @@ export async function importPlan(f: FormData) {
 /** Ticks or unticks a weekly check for this week. */
 export async function toggleWeeklyCheck(f: FormData) {
   const { supabase, today } = await session();
+  if (!hasBegun(today)) return;
   const checkId = text(f, "check_id");
   const week = weekStart(today);
   const { data: mark } = await supabase
     .from("weekly_check_marks")
-    .select("check_id")
+    .select("check_id, created_at")
     .eq("check_id", checkId)
     .eq("week_start", week)
     .maybeSingle();
+  // A tick from before the first day shows as empty, so replace it with a real one.
+  const old = mark && new Date(mark.created_at) < new Date(COUNT_FROM_TIME);
   if (mark) {
     await supabase.from("weekly_check_marks").delete().eq("check_id", checkId).eq("week_start", week);
-  } else {
+  }
+  if (!mark || old) {
     await supabase.from("weekly_check_marks").insert({ check_id: checkId, week_start: week });
   }
   refresh();

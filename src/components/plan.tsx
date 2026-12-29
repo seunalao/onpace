@@ -5,7 +5,7 @@ import { ActionForm } from "@/components/action-form";
 import { TickButton } from "@/components/tick-button";
 import { Card } from "@/components/ui";
 import type { AppData, Person } from "@/lib/data";
-import { addDays, formatDate, weekStart, weekday } from "@/lib/dates";
+import { COUNT_FROM, addDays, formatDate, hasBegun, weekStart, weekday } from "@/lib/dates";
 import { amount } from "@/lib/format";
 import {
   addRoadmapItem,
@@ -19,11 +19,12 @@ export function WeeklyChecklist({ person, today, editable }: { person: Person; t
   if (!person.weeklyChecks.length) return null;
   const done = person.weeklyChecks.filter((c) => person.doneThisWeek.has(c.id)).length;
   const total = person.weeklyChecks.length;
+  const begun = hasBegun(today);
   const sunday = addDays(weekStart(today), 6);
   return (
     <Card>
       <div className="flex items-baseline justify-between">
-        <h2 className="text-xl font-bold">This week</h2>
+        <h2 className="text-xl font-bold">{begun ? "This week" : "Weekly checklist"}</h2>
         <span className={`font-semibold ${done === total ? "text-onpace" : "text-muted"}`}>{done} of {total}</span>
       </div>
       <div className="mt-3 h-2 rounded-full bg-page">
@@ -36,7 +37,7 @@ export function WeeklyChecklist({ person, today, editable }: { person: Person; t
             <li key={c.id}>
               <form action={toggleWeeklyCheck} className="flex items-center gap-3 py-1.5">
                 <input type="hidden" name="check_id" value={c.id} />
-                <TickButton small done={ticked} label={c.title} disabled={!editable} />
+                <TickButton small done={ticked} label={c.title} disabled={!editable || !begun} />
                 <span className={ticked ? "text-ink/40 line-through" : ""}>{c.title}</span>
               </form>
             </li>
@@ -44,7 +45,9 @@ export function WeeklyChecklist({ person, today, editable }: { person: Person; t
         })}
       </ul>
       <p className="mt-3 text-sm text-muted">
-        {weekday(today) === 0 ? "It is Sunday: review your week." : `Review on Sunday ${formatDate(sunday)}.`} A new week starts empty on Monday.
+        {!begun
+          ? `Ticking opens on ${formatDate(COUNT_FROM, { weekday: "long", day: "numeric", month: "long" })}.`
+          : weekday(today) === 0 ? "It is Sunday: review your week." : `Review on Sunday ${formatDate(sunday)}.`} A new week starts empty on Monday.
         {person.fullWeeks > 0 && ` ${person.fullWeeks} full week${person.fullWeeks === 1 ? "" : "s"} in a row.`}
       </p>
     </Card>
@@ -53,6 +56,7 @@ export function WeeklyChecklist({ person, today, editable }: { person: Person; t
 
 /** "Today: AI study, 12 to 2 pm..." plus the "too full" priorities. */
 export function TodayRhythm({ person, today }: { person: Person; today: string }) {
+  if (!hasBegun(today)) return null;
   const plan = person.rhythm[weekday(today)];
   if (!plan && !person.focusNote) return null;
   return (
@@ -130,7 +134,7 @@ function ItemRow({ m, today, editable }: { m: Item; today: string; editable: boo
         <form action={toggleMilestone}>
           <input type="hidden" name="milestone_id" value={m.id} />
           <input type="hidden" name="done" value={m.done_at ? "1" : "0"} />
-          <TickButton small done={done} label={m.title} disabled={!editable} />
+          <TickButton small done={done} label={m.title} disabled={!editable || (!done && today < (m.goal?.start_date ?? COUNT_FROM))} />
         </form>
       )}
       <div className="min-w-0 flex-1">

@@ -1,9 +1,9 @@
 // The maths from section 5 of the brief. No database code here,
 // just plain functions, so the app and the daily email share them.
-import { addDays, daysBetween, weekStart } from "./dates";
+import { COUNT_FROM, addDays, daysBetween, weekStart } from "./dates";
 
 export type GoalType = "amount" | "count" | "habit" | "milestones";
-export type Status = "onpace" | "behind" | "offtrack" | "done";
+export type Status = "upcoming" | "onpace" | "behind" | "offtrack" | "done";
 
 export type Goal = {
   id: string;
@@ -62,11 +62,17 @@ export type Task = {
 };
 
 export const STATUS_LABEL: Record<Status, string> = {
+  upcoming: "Not started",
   onpace: "On pace",
   behind: "Behind",
   offtrack: "Off track",
   done: "Done",
 };
+
+/** A goal never starts counting before COUNT_FROM, whatever date was saved. */
+export function fromFirstDay(goal: Goal): Goal {
+  return goal.start_date < COUNT_FROM && goal.deadline > COUNT_FROM ? { ...goal, start_date: COUNT_FROM } : goal;
+}
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
@@ -140,8 +146,10 @@ export function habitStats(goal: Goal, habitDates: Set<string>, today: string) {
   }
   const w1 = addDays(thisWeekStart, -7);
   const w2 = addDays(thisWeekStart, -14);
+  // Only full weeks can be missed. A goal that starts on a Friday gets
+  // until the end of its first full week.
   const missedTwice =
-    !met(thisWeekStart) && w2 >= weekStart(goal.start_date) && !met(w1) && !met(w2);
+    !met(thisWeekStart) && w2 >= goal.start_date && !met(w1) && !met(w2);
   return {
     doneToday,
     streak,
@@ -161,11 +169,13 @@ export function goalStats(
   milestones: Milestone[],
   today: string,
 ) {
-  const mine = checkIns.filter((c) => c.goal_id === goal.id);
+  const notStarted = today < goal.start_date;
+  // Anything logged before the start date stays saved but does not count.
+  const mine = notStarted ? [] : checkIns.filter((c) => c.goal_id === goal.id && c.date >= goal.start_date);
   const habitDates = new Set(mine.filter((c) => c.kind === "habit").map((c) => c.date));
   // Goals without a tiny habit have nothing to tick, so no streak and no misses.
   const habit =
-    goal.habit_title || goal.type === "habit"
+    !notStarted && (goal.habit_title || goal.type === "habit")
       ? habitStats(goal, habitDates, today)
       : { doneToday: false, streak: 0, streakUnit: "day" as const, missedTwice: false, thisWeek: 0, dueToday: false };
   const goalMilestones = milestones
@@ -198,7 +208,7 @@ export function goalStats(
     }
   } else if (goal.type === "milestones") {
     target = goalMilestones.length;
-    actual = goalMilestones.filter((m) => m.done_at).length;
+    actual = notStarted ? 0 : goalMilestones.filter((m) => m.done_at).length;
     // For milestones, "should be done by now" means everything due by today.
     expectedShare = target ? goalMilestones.filter((m) => m.due_date <= today).length / target : 0;
   } else {
@@ -212,10 +222,12 @@ export function goalStats(
     }
   }
 
+  if (notStarted) expectedShare = 0;
+
   const progress = target > 0 ? clamp(actual / target, 0, 1) : 0;
   const expectedNow = target * expectedShare;
   const gap = actual - expectedNow; // positive means ahead
-  const daysLeft = Math.max(0, daysBetween(today, goal.deadline));
+  const daysLeft = Math.max(0, daysBetween(notStarted ? goal.start_date : today, goal.deadline));
   const weeksLeft = Math.max(1, Math.round(daysLeft / 7));
   const plan = evenPlan(target, goal.start_date, goal.deadline);
   // Catch-up plan: new_weekly = (target - actual) / weeks_left.
@@ -227,7 +239,8 @@ export function goalStats(
 
   const behindBy = expectedShare - progress; // as a share, 0.15 = 15 points
   let status: Status;
-  if (target > 0 && actual >= target) status = "done";
+  if (notStarted) status = "upcoming";
+  else if (target > 0 && actual >= target) status = "done";
   else if (today > goal.deadline || behindBy > 0.15 || habit.missedTwice) status = "offtrack";
   else if (behindBy > 0.03) status = "behind";
   else status = "onpace";
@@ -267,7 +280,10 @@ export function planCurve(goal: Goal, checkpoints: Milestone[], date: string) {
   }
   const last = knots[knots.length - 1];
   if (last[0] < goal.deadline) knots.push([goal.deadline, Number(goal.target_value) || last[1]]);
-  if (date <= knots[0][0]) return 0;
+  // On day one, a checkpoint due that same day (a starting point) already counts.
+  if (date <= goal.start_date) {
+    return date < goal.start_date ? 0 : Math.max(...knots.filter((k) => k[0] <= date).map((k) => k[1]));
+  }
   for (let i = 1; i < knots.length; i++) {
     const [d0, v0] = knots[i - 1];
     const [d1, v1] = knots[i];
@@ -281,11 +297,14 @@ export function planCurve(goal: Goal, checkpoints: Milestone[], date: string) {
 
 /** Average progress and status counts for a set of goals. */
 export function summarize(stats: GoalStats[]) {
-  const n = stats.length;
-  const progress = n ? stats.reduce((s, g) => s + g.progress, 0) / n : 0;
-  const expected = n ? stats.reduce((s, g) => s + g.expectedShare, 0) / n : 0;
+  // Goals that have not started do not pull the average down.
+  const started = stats.filter((g) => g.status !== "upcoming");
+  const n = started.length;
+  const progress = n ? started.reduce((s, g) => s + g.progress, 0) / n : 0;
+  const expected = n ? started.reduce((s, g) => s + g.expectedShare, 0) / n : 0;
   const count = (st: Status) => stats.filter((g) => g.status === st).length;
   const counts = {
+    upcoming: count("upcoming"),
     onpace: count("onpace"),
     behind: count("behind"),
     offtrack: count("offtrack"),
@@ -293,15 +312,16 @@ export function summarize(stats: GoalStats[]) {
   };
   let status: Status = "onpace";
   const behindBy = expected - progress;
-  if (n && counts.done === n) status = "done";
+  if (!n && stats.length) status = "upcoming";
+  else if (n && counts.done === n) status = "done";
   else if (behindBy > 0.15) status = "offtrack";
   else if (behindBy > 0.03) status = "behind";
-  return { goals: n, progress, expected, counts, status };
+  return { goals: stats.length, progress, expected, counts, status };
 }
 
 /** "1 on pace, 1 behind, 1 off track" */
 export function countsText(counts: Record<Status, number>) {
-  const parts = (["onpace", "behind", "offtrack", "done"] as Status[])
+  const parts = (["onpace", "behind", "offtrack", "done", "upcoming"] as Status[])
     .filter((s) => counts[s] > 0)
     .map((s) => `${counts[s]} ${STATUS_LABEL[s].toLowerCase()}`);
   return parts.join(", ") || "No goals yet";

@@ -17,12 +17,13 @@ export default async function AlertsPage() {
     .limit(30)
     .overrideTypes<Cheer[], { merge: false }>();
 
-  const mine = [...data.me.goals, ...data.groupGoals];
+  // Goals that have not started have nothing to warn about yet.
+  const mine = [...data.me.goals, ...data.groupGoals].filter((g) => g.stats.status !== "upcoming");
   const missed = mine.filter((g) => g.stats.habit.missedTwice);
   const soon = addDays(data.today, 7);
   const dueSoon = mine.flatMap((g) =>
     g.stats.milestones
-      .filter((m) => !m.done_at && m.due_date <= soon)
+      .filter((m) => !m.done_at && m.due_date <= soon && !(m.target_value !== null && g.stats.actual >= Number(m.target_value)))
       .map((m) => ({ goal: g, m })),
   );
   const name = (id: string) => data.people.find((p) => p.id === id)?.name ?? "Someone";

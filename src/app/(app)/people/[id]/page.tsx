@@ -36,7 +36,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
             <div className="flex items-center gap-5">
               <Ring value={person.summary.progress} color={STATUS_HEX[person.summary.status]} size={104} />
               <div>
-                <p className="text-xl font-bold">{STATUS_LABEL[person.summary.status]} overall</p>
+                <p className="text-xl font-bold">{person.summary.status === "upcoming" ? "Not started yet" : `${STATUS_LABEL[person.summary.status]} overall`}</p>
                 <p className="mt-1 text-sm text-muted">
                   {person.summary.goals} goal{person.summary.goals === 1 ? "" : "s"}. {countsText(person.summary.counts)}.
                   {best && best.stats.habit.streak > 1 && <><br />Best streak: {best.habit_title || best.title}, {streakText(best.stats)}</>}
