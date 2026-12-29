@@ -53,7 +53,7 @@ Supabase's free built-in email only reaches people on your Supabase team, 2 an h
 ### 2. Supabase (database and sign in)
 
 1. Go to supabase.com, sign up (GitHub sign in is easiest) and click **New project**. Name it `onpace`, set a strong database password (save it in your password manager), pick the closest region (for Nigeria, London or Frankfurt). Free plan.
-2. Left menu, **SQL Editor**, **New query**. Paste everything from `supabase/001_profiles.sql`, click **Run**. Then do the same, one at a time and in order, with `002_groups_goals_reminders.sql` and `003_plans.sql`. Each should say "Success. No rows returned".
+2. Left menu, **SQL Editor**, **New query**. Paste everything from `supabase/001_profiles.sql`, click **Run**. Then do the same, one at a time and in order, with `002_groups_goals_reminders.sql`, `003_plans.sql` and `004_grants.sql` (the last one lets the app reach its tables; new Supabase projects no longer allow that by default). Each should say "Success. No rows returned".
 3. **Authentication**, **Emails**, **Set up SMTP**. Turn on custom SMTP: sender email and username are your Gmail address, sender name `Onpace`, host `smtp.gmail.com`, port `465`, password the app password. Save.
 4. Still in **Emails**, open **Confirm signup** and **Magic link**, click **Source**, and replace `{{ .ConfirmationURL }}` in the link with
 
