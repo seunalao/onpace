@@ -4,6 +4,7 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient, signedInUser } from "@/lib/supabase/server";
+import { loadAll } from "./load-all";
 import { addDays, todayIn, weekStart } from "./dates";
 import {
   goalStats,
@@ -81,6 +82,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 // database and back for every single one, which is what makes an app feel slow.
 // Row Level Security only returns the rows this person is allowed to see,
 // so no question needs the answer to another one first.
+// Lists that keep growing go through loadAll, which gets past the 1,000 row limit.
 function fetchEverything(supabase: Supabase) {
   // Marks from the last year or so. One spare week covers every time zone.
   const marksFrom = addDays(weekStart(todayIn("UTC")), -7 * 53);
@@ -90,17 +92,20 @@ function fetchEverything(supabase: Supabase) {
     supabase.from("group_members").select("*").order("created_at").overrideTypes<Member[], { merge: false }>(),
     supabase.from("goals").select("*").eq("archived", false).order("created_at").overrideTypes<Goal[], { merge: false }>(),
     // "goals!inner" leaves out rows that belong to archived goals.
-    supabase.from("check_ins").select("*, goals!inner()").eq("goals.archived", false).overrideTypes<CheckIn[], { merge: false }>(),
-    supabase.from("milestones").select("*").order("due_date").order("position").overrideTypes<Milestone[], { merge: false }>(),
-    supabase.from("tasks").select("*, goals!inner()").eq("goals.archived", false).order("created_at").overrideTypes<Task[], { merge: false }>(),
+    loadAll((from, to) => supabase.from("check_ins").select("*, goals!inner()", { count: "exact" }).eq("goals.archived", false).order("created_at").order("id").range(from, to).overrideTypes<CheckIn[], { merge: false }>()),
+    loadAll((from, to) => supabase.from("milestones").select("*", { count: "exact" }).order("due_date").order("position").order("id").range(from, to).overrideTypes<Milestone[], { merge: false }>()),
+    loadAll((from, to) => supabase.from("tasks").select("*, goals!inner()", { count: "exact" }).eq("goals.archived", false).order("created_at").order("id").range(from, to).overrideTypes<Task[], { merge: false }>()),
     supabase.from("weekly_checks").select("id, owner_user_id, title, position").eq("archived", false).order("position").overrideTypes<WeeklyCheck[], { merge: false }>(),
     supabase.from("weekly_rhythm").select("*").overrideTypes<Rhythm[], { merge: false }>(),
-    supabase
+    loadAll((from, to) => supabase
       .from("weekly_check_marks")
-      .select("check_id, week_start, weekly_checks!inner()")
+      .select("check_id, week_start, weekly_checks!inner()", { count: "exact" })
       .eq("weekly_checks.archived", false)
       .gte("week_start", marksFrom)
-      .overrideTypes<WeeklyMark[], { merge: false }>(),
+      .order("week_start")
+      .order("check_id")
+      .range(from, to)
+      .overrideTypes<WeeklyMark[], { merge: false }>()),
   ]);
 }
 

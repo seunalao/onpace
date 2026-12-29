@@ -4,6 +4,7 @@
 // It also keeps the free Supabase project awake. Emails go out through Gmail.
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { loadAll } from "@/lib/load-all";
 import { addDays, formatDate, todayIn, weekStart, weekday } from "@/lib/dates";
 import { emailConfigured, emailLayout, esc, sendEmail } from "@/lib/email";
 import { amount, money, paceLine, percent, progressLine, streakText } from "@/lib/format";
@@ -42,8 +43,8 @@ export async function GET(request: NextRequest) {
     db.from("group_members").select("group_id, user_id, status, shares_goals"),
     db.from("groups").select("id, name, members_can_view"),
     db.from("goals").select("*").eq("archived", false),
-    db.from("check_ins").select("*"),
-    db.from("milestones").select("*"),
+    loadAll((from, to) => db.from("check_ins").select("*", { count: "exact" }).order("id").range(from, to)),
+    loadAll((from, to) => db.from("milestones").select("*", { count: "exact" }).order("id").range(from, to)),
     db.from("cheers").select("from_user_id, to_user_id, kind, created_at").gte("created_at", new Date(Date.now() - 7 * 86_400_000).toISOString()),
     db.from("weekly_checks").select("id, owner_user_id, title").eq("archived", false).order("position"),
     db.from("weekly_check_marks").select("check_id, week_start").gte("week_start", new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10)),
