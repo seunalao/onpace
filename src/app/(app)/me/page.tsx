@@ -3,6 +3,7 @@ import Link from "next/link";
 import { EmptyGoals, GoalCard } from "@/components/goal-card";
 import { PersonSwitcher } from "@/components/nav";
 import { RoadmapTeaser, TodayRhythm, WeeklyChecklist } from "@/components/plan";
+import { TickButton } from "@/components/tick-button";
 import { Avatar, Card, PageHeader } from "@/components/ui";
 import { loadApp, type AppData, type GoalWithStats } from "@/lib/data";
 import { formatDate } from "@/lib/dates";
@@ -108,16 +109,7 @@ function TodayCard({ data, goals }: { data: AppData; goals: GoalWithStats[] }) {
             <li key={g.id}>
               <form action={toggleHabit} className="flex items-center gap-4 py-2">
                 <input type="hidden" name="goal_id" value={g.id} />
-                <button
-                  aria-label={done ? `Untick ${g.habit_title}` : `Tick ${g.habit_title}`}
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 transition ${done ? "border-onpace bg-onpace text-white" : "border-ink/15 bg-white hover:border-primary"}`}
-                >
-                  {done && (
-                    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                      <path d="M5 12l5 5L20 7" />
-                    </svg>
-                  )}
-                </button>
+                <TickButton done={done} label={g.habit_title} />
                 <Link href={`/goals/${g.id}`} className="min-w-0 flex-1">
                   <p className={`font-semibold ${done ? "text-ink/40 line-through" : ""}`}>{g.habit_title}</p>
                   <p className="truncate text-sm text-muted">{sub}</p>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
+import { TickButton } from "@/components/tick-button";
 import { Card, Ring, STATUS_HEX, STATUS_TEXT, StatusPill } from "@/components/ui";
 import { loadApp, ownerName, type GoalWithStats } from "@/lib/data";
 import { addDays, formatDate, weekStart, yearInfo } from "@/lib/dates";
@@ -198,7 +199,7 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
                 <form action={toggleMilestone} className="flex items-center gap-4 py-2">
                   <input type="hidden" name="milestone_id" value={m.id} />
                   <input type="hidden" name="done" value={m.done_at ? "1" : "0"} />
-                  <CheckButton done={Boolean(m.done_at)} disabled={!canCheckIn} label={m.title} />
+                  <TickButton done={Boolean(m.done_at)} disabled={!canCheckIn} label={m.title} />
                   <div>
                     <p className={`font-semibold ${m.done_at ? "text-ink/40 line-through" : ""}`}>{m.title}</p>
                     <p className={`text-sm ${!m.done_at && m.due_date < data.today ? "text-offtrack" : "text-muted"}`}>
@@ -238,7 +239,7 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
               <li key={t.id} className="flex items-center gap-4 py-2">
                 <form action={toggleTask}>
                   <input type="hidden" name="task_id" value={t.id} />
-                  <CheckButton done={Boolean(t.done_at)} disabled={!canCheckIn} label={t.title} />
+                  <TickButton done={Boolean(t.done_at)} disabled={!canCheckIn} label={t.title} />
                 </form>
                 <div className="min-w-0 flex-1">
                   <p className={`font-semibold ${t.done_at ? "text-ink/40 line-through" : ""}`}>{t.title}</p>
@@ -303,22 +304,6 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
         </form>
       )}
     </div>
-  );
-}
-
-function CheckButton({ done, disabled, label }: { done: boolean; disabled?: boolean; label: string }) {
-  return (
-    <button
-      disabled={disabled}
-      aria-label={done ? `Untick ${label}` : `Tick ${label}`}
-      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 ${done ? "border-onpace bg-onpace text-white" : "border-ink/15 bg-white"}`}
-    >
-      {done && (
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M5 12l5 5L20 7" />
-        </svg>
-      )}
-    </button>
   );
 }
 
