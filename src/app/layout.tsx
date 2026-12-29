@@ -12,6 +12,8 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "Onpace",
   description: "Turn yearly goals into weekly steps and stay on pace together.",
+  // The name iPhones suggest under the home screen icon.
+  appleWebApp: { title: "Onpace", capable: false },
 };
 
 // Makes the page fit phone screens and tints the browser bar.

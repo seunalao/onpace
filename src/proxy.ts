@@ -67,8 +67,9 @@ function redirectTo(request: NextRequest, response: NextResponse, path: string) 
 }
 
 export const config = {
-  // Skip images, fonts and other static files.
+  // Skip images, fonts and other static files. The manifest is skipped too, so
+  // phones can read the app's name and icon before anyone signs in.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };
