@@ -5,10 +5,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadAll } from "@/lib/load-all";
-import { addDays, formatDate, todayIn, weekStart, weekday } from "@/lib/dates";
+import { COUNT_FROM, COUNT_FROM_TIME, addDays, formatDate, hasBegun, todayIn, weekStart, weekday } from "@/lib/dates";
 import { emailConfigured, emailLayout, esc, sendEmail } from "@/lib/email";
 import { amount, money, paceLine, percent, progressLine, streakText } from "@/lib/format";
-import { STATUS_LABEL, goalStats, summarize, type CheckIn, type Goal, type Milestone } from "@/lib/pace";
+import { STATUS_LABEL, fromFirstDay, goalStats, summarize, type CheckIn, type Goal, type Milestone } from "@/lib/pace";
 
 // Allow up to a minute for sending.
 export const maxDuration = 60;
@@ -27,7 +27,7 @@ type Settings = {
   include_group: boolean;
 };
 
-const STATUS_COLOR = { onpace: "#22A06B", behind: "#F59E0B", offtrack: "#E5484D", done: "#A0A8B8" };
+const STATUS_COLOR = { upcoming: "#6B7280", onpace: "#22A06B", behind: "#F59E0B", offtrack: "#E5484D", done: "#A0A8B8" };
 
 export async function GET(request: NextRequest) {
   // Only Vercel (which knows CRON_SECRET) may run this.
@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
     loadAll((from, to) => db.from("milestones").select("*", { count: "exact" }).order("id").range(from, to)),
     db.from("cheers").select("from_user_id, to_user_id, kind, created_at").gte("created_at", new Date(Date.now() - 7 * 86_400_000).toISOString()),
     db.from("weekly_checks").select("id, owner_user_id, title").eq("archived", false).order("position"),
-    db.from("weekly_check_marks").select("check_id, week_start").gte("week_start", new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10)),
+    db.from("weekly_check_marks").select("check_id, week_start").gte("created_at", COUNT_FROM_TIME).gte("week_start", new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10)),
     db.from("weekly_rhythm").select("user_id, weekday, plan"),
   ]);
   const err = [profiles, settings, members, groups, goals, checkIns, milestones, cheers, checks, marks, rhythm].find((r) => r.error)?.error;
@@ -58,7 +58,7 @@ export async function GET(request: NextRequest) {
   }
 
   const appUrl = process.env.APP_URL || `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
-  const allGoals = (goals.data ?? []) as Goal[];
+  const allGoals = ((goals.data ?? []) as Goal[]).map(fromFirstDay);
   const allCheckIns = (checkIns.data ?? []) as CheckIn[];
   const allMilestones = (milestones.data ?? []) as Milestone[];
   const nameOf = (id: string) => profiles.data?.find((p) => p.id === id)?.name ?? "Someone";
@@ -79,12 +79,18 @@ export async function GET(request: NextRequest) {
     const stats = (g: Goal) => ({ ...g, stats: goalStats(g, allCheckIns, allMilestones, today) });
     const myGoals = allGoals
       .filter((g) => g.owner_user_id === person.id || (g.owner_user_id === null && group && g.group_id === group.id))
-      .map(stats);
+      .map(stats)
+      // Goals that have not started yet stay out of the email.
+      .filter((g) => g.stats.status !== "upcoming");
+    // Before the first day, only cheers and nudges are emailed.
+    const begun = hasBegun(today);
+    // Reviews look back, so the first one comes after the first day.
+    const canReview = today > COUNT_FROM;
 
     const md = today.slice(5);
-    const isWeekly = s.weekly && weekday(today) === s.weekly_day;
-    const isMonthly = s.monthly && today.endsWith("-01");
-    const isQuarterly = s.quarterly && ["01-01", "04-01", "07-01", "10-01"].includes(md);
+    const isWeekly = canReview && s.weekly && weekday(today) === s.weekly_day;
+    const isMonthly = canReview && s.monthly && today.endsWith("-01");
+    const isQuarterly = canReview && s.quarterly && ["01-01", "04-01", "07-01", "10-01"].includes(md);
     const sections: string[] = [];
     const textParts: string[] = [];
     const h2 = (t: string) => `<h2 style="font-size:16px;margin:20px 0 8px">${esc(t)}</h2>`;
@@ -93,14 +99,14 @@ export async function GET(request: NextRequest) {
 
     // Today's line from the weekly rhythm.
     const todaysRhythm = (rhythm.data ?? []).find((r) => r.user_id === person.id && r.weekday === weekday(today))?.plan;
-    if (s.daily && s.include_steps && todaysRhythm) {
+    if (begun && s.daily && s.include_steps && todaysRhythm) {
       sections.push(`<p style="background:#EEEEFB;border-radius:12px;padding:10px 12px"><b>Today:</b> ${esc(todaysRhythm)}</p>`);
       textParts.push(`Today: ${todaysRhythm}`);
     }
 
     // Sunday: the weekly checklist review.
     const myChecks = (checks.data ?? []).filter((c) => c.owner_user_id === person.id);
-    if (s.include_steps && weekday(today) === 0 && myChecks.length) {
+    if (begun && s.include_steps && weekday(today) === 0 && myChecks.length) {
       const week = weekStart(today);
       const ticked = new Set((marks.data ?? []).filter((m) => m.week_start === week).map((m) => m.check_id));
       const done = myChecks.filter((c) => ticked.has(c.id)).length;

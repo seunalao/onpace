@@ -4,7 +4,7 @@ import { EmptyGoals, GoalCard } from "@/components/goal-card";
 import { PersonSwitcher } from "@/components/nav";
 import { Avatar, Card, PaceBar, PageHeader, Ring, STATUS_HEX, STATUS_TEXT, StatusPill } from "@/components/ui";
 import { loadApp, ownerName, type AppData } from "@/lib/data";
-import { yearInfo } from "@/lib/dates";
+import { COUNT_FROM, formatDate, hasBegun, yearInfo } from "@/lib/dates";
 import { paceLine, percent, progressLine, streakText } from "@/lib/format";
 import { countsText } from "@/lib/pace";
 import { navPeople } from "../nav-people";
@@ -13,11 +13,14 @@ export default async function GroupPage() {
   const data = await loadApp();
   const { group } = data;
   const year = yearInfo(data.today);
+  const begun = hasBegun(data.today);
+  const startsOn = `Starts ${formatDate(COUNT_FROM, { day: "numeric", month: "long" })}`;
+  const weekText = begun ? `Week ${year.week} of 52` : startsOn;
 
   if (!group) {
     return (
       <>
-        <PageHeader kicker={`Week ${year.week} of 52`} title="Your group" />
+        <PageHeader kicker={weekText} title="Your group" />
         <Card className="text-center">
           <p className="text-lg font-bold">Grow together</p>
           <p className="mt-1 text-muted">
@@ -38,16 +41,16 @@ export default async function GroupPage() {
   return (
     <>
       <PageHeader
-        kicker={`Week ${year.week} of 52`}
+        kicker={weekText}
         title={group.name}
-        sub={`${percent(year.elapsed)} of ${year.year} has passed. Here is where everyone stands.`}
+        sub={begun ? `${percent(year.elapsed)} of ${year.year} has passed. Here is where everyone stands.` : `Everyone starts ${year.year} at zero.`}
         right={<div className="lg:hidden"><Ring value={year.elapsed} size={84} stroke={8} /></div>}
       />
       <PersonSwitcher people={navPeople(data)} hasGroup />
 
       {/* Desktop: KPI cards */}
       <div className="hidden gap-4 lg:grid lg:grid-cols-4">
-        <Kpi color="border-t-primary" label="Year elapsed" value={percent(year.elapsed)} sub={`Week ${year.week} of 52`} />
+        <Kpi color="border-t-primary" label="Year elapsed" value={percent(year.elapsed)} sub={weekText} />
         <Kpi color="border-t-onpace" label="Group progress" value={percent(data.allSummary.progress)} sub={`Across ${visibleGoals.length} goals`} />
         <Kpi
           color="border-t-behind"
@@ -169,6 +172,7 @@ function memberNote(p: AppData["people"][number]) {
   if (!p.summary.goals) return "No goals yet";
   const need = p.summary.counts.behind + p.summary.counts.offtrack;
   if (need > 0) return `${need} of ${p.summary.goals} goals need a push`;
+  if (p.summary.status === "upcoming") return `Starts ${formatDate(p.goals.map((g) => g.start_date).sort()[0], { day: "numeric", month: "long" })}`;
   const best = [...p.goals].sort((a, b) => b.stats.habit.streak - a.stats.habit.streak)[0];
   return best && best.stats.habit.streak > 1 ? `${streakText(best.stats)}: ${best.habit_title}` : "All goals on pace";
 }

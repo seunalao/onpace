@@ -92,18 +92,21 @@ export function CheckInbox({ email }: { email: string }) {
 
 // Tailwind needs full class names written out, so we map each status here.
 export const STATUS_BG: Record<Status, string> = {
+  upcoming: "bg-muted",
   onpace: "bg-onpace",
   behind: "bg-behind",
   offtrack: "bg-offtrack",
   done: "bg-done",
 };
 export const STATUS_TEXT: Record<Status, string> = {
+  upcoming: "text-muted",
   onpace: "text-onpace",
   behind: "text-behind",
   offtrack: "text-offtrack",
   done: "text-done",
 };
 export const STATUS_HEX: Record<Status, string> = {
+  upcoming: "#6B7280",
   onpace: "#22A06B",
   behind: "#F59E0B",
   offtrack: "#E5484D",

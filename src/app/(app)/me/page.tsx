@@ -6,7 +6,7 @@ import { RoadmapTeaser, TodayRhythm, WeeklyChecklist } from "@/components/plan";
 import { TickButton } from "@/components/tick-button";
 import { Avatar, Card, PageHeader } from "@/components/ui";
 import { loadApp, type AppData, type GoalWithStats } from "@/lib/data";
-import { formatDate } from "@/lib/dates";
+import { COUNT_FROM, formatDate, hasBegun } from "@/lib/dates";
 import { toggleHabit } from "../actions";
 import { navPeople } from "../nav-people";
 
@@ -93,7 +93,13 @@ function TodayCard({ data, goals }: { data: AppData; goals: GoalWithStats[] }) {
         <h2 className="text-xl font-bold">Today</h2>
         {goals.length > 0 && <span className="text-muted">{doneCount} of {goals.length} done</span>}
       </div>
-      {goals.length === 0 && <p className="mt-3 text-muted">Nothing to tick today. Add a goal with a tiny step to fill this list.</p>}
+      {goals.length === 0 && (
+        <p className="mt-3 text-muted">
+          {hasBegun(data.today)
+            ? "Nothing to tick today. Add a goal with a tiny step to fill this list."
+            : `Your year starts on ${formatDate(COUNT_FROM, { weekday: "long", day: "numeric", month: "long" })}. Your tiny steps will show up here then.`}
+        </p>
+      )}
       <ul className="mt-3 space-y-1">
         {goals.map((g) => {
           const done = g.stats.habit.doneToday;

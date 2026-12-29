@@ -1,4 +1,5 @@
 // Turns numbers into the words shown on the screens.
+import { formatDate } from "./dates";
 import type { Goal, GoalStats } from "./pace";
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -38,6 +39,7 @@ export function streakText(s: GoalStats) {
 
 /** The hint under the pace bar. */
 export function paceLine(goal: Goal, s: GoalStats) {
+  if (s.status === "upcoming") return `Starts on ${formatDate(goal.start_date, { day: "numeric", month: "long" })}`;
   if (s.status === "done") return "Goal reached. Well done!";
   if (s.habit.missedTwice) {
     return goal.two_minute_version

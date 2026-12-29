@@ -5,8 +5,9 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient, signedInUser } from "@/lib/supabase/server";
 import { loadAll } from "./load-all";
-import { addDays, todayIn, weekStart } from "./dates";
+import { COUNT_FROM_TIME, addDays, todayIn, weekStart } from "./dates";
 import {
+  fromFirstDay,
   goalStats,
   summarize,
   type CheckIn,
@@ -102,6 +103,8 @@ function fetchEverything(supabase: Supabase) {
       .select("check_id, week_start, weekly_checks!inner()", { count: "exact" })
       .eq("weekly_checks.archived", false)
       .gte("week_start", marksFrom)
+      // Ticks made while trying the app out, before the first day, do not count.
+      .gte("created_at", COUNT_FROM_TIME)
       .order("week_start")
       .order("check_id")
       .range(from, to)
@@ -155,7 +158,7 @@ export const loadApp = cache(async () => {
     redirect(`/setup-problem?reason=${encodeURIComponent(reason)}`);
   }
   const members = memberRows ?? [];
-  const goals = goalRows ?? [];
+  const goals = (goalRows ?? []).map(fromFirstDay);
 
   const today = todayIn(profile.timezone || "Africa/Lagos");
   const withStats: GoalWithStats[] = goals.map((g) => ({
