@@ -1,6 +1,8 @@
 "use client";
 // Navigation: the bottom bar on phones, the dark sidebar on big screens,
 // and the Group | You | Them switcher at the top of the dashboards.
+// "prefetch" on a link loads that whole screen quietly in the background,
+// so it is already on the phone when you tap.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "@/app/auth/actions";
@@ -26,7 +28,7 @@ function Icon({ d }: { d: string }) {
 export function BottomNav({ meId }: { meId: string }) {
   const path = usePathname();
   const item = (href: string, label: string, d: string, active: boolean) => (
-    <Link href={href} className={`flex flex-1 flex-col items-center gap-1 text-xs font-semibold ${active ? "text-primary" : "text-ink/45"}`}>
+    <Link href={href} prefetch className={`flex flex-1 touch-manipulation flex-col items-center gap-1 text-xs font-semibold transition active:scale-95 ${active ? "text-primary" : "text-ink/45"}`}>
       <Icon d={d} />
       {label}
     </Link>
@@ -38,7 +40,7 @@ export function BottomNav({ meId }: { meId: string }) {
         {item("/group", "Group", icons.group, onGroup)}
         {item("/me", "Me", icons.me, path === "/me")}
         <div className="flex flex-1 justify-center">
-          <Link href="/goals/new" aria-label="New goal" className="-mt-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-3xl font-light text-white shadow-lg shadow-primary/30">
+          <Link href="/goals/new" prefetch aria-label="New goal" className="-mt-6 flex touch-manipulation transition active:scale-95 h-14 w-14 items-center justify-center rounded-2xl bg-primary text-3xl font-light text-white shadow-lg shadow-primary/30">
             +
           </Link>
         </div>
@@ -128,6 +130,7 @@ export function PersonSwitcher({ people, hasGroup }: { people: NavPerson[]; hasG
         <Link
           key={t.href}
           href={t.href}
+          prefetch
           className={`flex-1 truncate rounded-xl px-2 py-2.5 text-center font-semibold transition ${path === t.href ? "bg-white shadow-card" : "text-ink/60"}`}
         >
           {t.label}

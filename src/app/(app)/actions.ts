@@ -6,7 +6,7 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, signedInUser } from "@/lib/supabase/server";
 import { addDays, todayIn, weekStart } from "@/lib/dates";
 import { emailConfigured, emailLayout, esc, sendEmail } from "@/lib/email";
 import { PLAN_END, PLAN_START, PLANS } from "@/lib/plans-2027";
@@ -15,9 +15,7 @@ export type FormState = { error?: string; ok?: string };
 
 async function session() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await signedInUser(supabase);
   if (!user) redirect("/login");
   const { data: profile } = await supabase
     .from("profiles")

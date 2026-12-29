@@ -2,6 +2,7 @@
 // and the roadmap by quarter and month.
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
+import { TickButton } from "@/components/tick-button";
 import { Card } from "@/components/ui";
 import type { AppData, Person } from "@/lib/data";
 import { addDays, formatDate, weekStart, weekday } from "@/lib/dates";
@@ -12,22 +13,6 @@ import {
   toggleMilestone,
   toggleWeeklyCheck,
 } from "@/app/(app)/actions";
-
-function Tick({ done, label, disabled }: { done: boolean; label: string; disabled?: boolean }) {
-  return (
-    <button
-      disabled={disabled}
-      aria-label={done ? `Untick ${label}` : `Tick ${label}`}
-      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border-2 transition ${done ? "border-onpace bg-onpace text-white" : "border-ink/15 bg-white enabled:hover:border-primary"}`}
-    >
-      {done && (
-        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M5 12l5 5L20 7" />
-        </svg>
-      )}
-    </button>
-  );
-}
 
 /** The Sunday review: a checklist that starts empty every Monday. */
 export function WeeklyChecklist({ person, today, editable }: { person: Person; today: string; editable: boolean }) {
@@ -51,7 +36,7 @@ export function WeeklyChecklist({ person, today, editable }: { person: Person; t
             <li key={c.id}>
               <form action={toggleWeeklyCheck} className="flex items-center gap-3 py-1.5">
                 <input type="hidden" name="check_id" value={c.id} />
-                <Tick done={ticked} label={c.title} disabled={!editable} />
+                <TickButton small done={ticked} label={c.title} disabled={!editable} />
                 <span className={ticked ? "text-ink/40 line-through" : ""}>{c.title}</span>
               </form>
             </li>
@@ -145,7 +130,7 @@ function ItemRow({ m, today, editable }: { m: Item; today: string; editable: boo
         <form action={toggleMilestone}>
           <input type="hidden" name="milestone_id" value={m.id} />
           <input type="hidden" name="done" value={m.done_at ? "1" : "0"} />
-          <Tick done={done} label={m.title} disabled={!editable} />
+          <TickButton small done={done} label={m.title} disabled={!editable} />
         </form>
       )}
       <div className="min-w-0 flex-1">

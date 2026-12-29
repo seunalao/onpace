@@ -3,7 +3,7 @@
 // do the maths in the app instead of writing many separate queries.
 import { cache } from "react";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, signedInUser } from "@/lib/supabase/server";
 import { addDays, todayIn, weekStart } from "./dates";
 import {
   goalStats,
@@ -74,18 +74,73 @@ export type GoalWithStats = Goal & { stats: GoalStats };
 
 const PROFILE_COLS = "id, name, email, timezone, usage_mode, plan_title, focus_note, quarter_themes";
 
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+// All the questions we ask the database, sent at the same time.
+// Asking them one after another would mean waiting for a full trip to the
+// database and back for every single one, which is what makes an app feel slow.
+// Row Level Security only returns the rows this person is allowed to see,
+// so no question needs the answer to another one first.
+function fetchEverything(supabase: Supabase) {
+  // Marks from the last year or so. One spare week covers every time zone.
+  const marksFrom = addDays(weekStart(todayIn("UTC")), -7 * 53);
+  return Promise.all([
+    supabase.from("profiles").select(PROFILE_COLS).overrideTypes<Profile[], { merge: false }>(),
+    supabase.from("groups").select("*").limit(1).maybeSingle<Group>(),
+    supabase.from("group_members").select("*").order("created_at").overrideTypes<Member[], { merge: false }>(),
+    supabase.from("goals").select("*").eq("archived", false).order("created_at").overrideTypes<Goal[], { merge: false }>(),
+    // "goals!inner" leaves out rows that belong to archived goals.
+    supabase.from("check_ins").select("*, goals!inner()").eq("goals.archived", false).overrideTypes<CheckIn[], { merge: false }>(),
+    supabase.from("milestones").select("*").order("due_date").order("position").overrideTypes<Milestone[], { merge: false }>(),
+    supabase.from("tasks").select("*, goals!inner()").eq("goals.archived", false).order("created_at").overrideTypes<Task[], { merge: false }>(),
+    supabase.from("weekly_checks").select("id, owner_user_id, title, position").eq("archived", false).order("position").overrideTypes<WeeklyCheck[], { merge: false }>(),
+    supabase.from("weekly_rhythm").select("*").overrideTypes<Rhythm[], { merge: false }>(),
+    supabase
+      .from("weekly_check_marks")
+      .select("check_id, week_start, weekly_checks!inner()")
+      .eq("weekly_checks.archived", false)
+      .gte("week_start", marksFrom)
+      .overrideTypes<WeeklyMark[], { merge: false }>(),
+  ]);
+}
+
 export const loadApp = cache(async () => {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await signedInUser(supabase);
   if (!user) redirect("/login");
 
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select(PROFILE_COLS)
-    .eq("id", user.id)
-    .maybeSingle<Profile>();
+  let results = await fetchEverything(supabase);
+  let myMembership = results[2].data?.find((m) => m.user_id === user.id) ?? null;
+  // No group yet: join any group that invited me, then load again so the
+  // group's people and goals show up straight away.
+  if (!myMembership) {
+    await supabase.rpc("accept_invites");
+    const { data: joined } = await supabase
+      .from("group_members")
+      .select("*")
+      .eq("user_id", user.id)
+      .maybeSingle<Member>();
+    if (joined) {
+      results = await fetchEverything(supabase);
+      myMembership = joined;
+    }
+  }
+
+  const [
+    { data: profileRows, error: profileError },
+    { data: group },
+    { data: memberRows },
+    { data: goalRows },
+    { data: checkIns },
+    { data: milestones },
+    { data: tasks },
+    { data: checks },
+    { data: rhythmRows },
+    { data: marks },
+  ] = results;
+
+  const profiles = profileRows ?? [];
+  const profile = profiles.find((p) => p.id === user.id);
   // Signed in but no profile: show what went wrong instead of sending the
   // person back to log in (which would bounce straight back here forever).
   if (!profile) {
@@ -94,72 +149,8 @@ export const loadApp = cache(async () => {
       : "Your account has no profile row.";
     redirect(`/setup-problem?reason=${encodeURIComponent(reason)}`);
   }
-
-  // My place in a group. If I have none yet, join any group that invited me.
-  let { data: myMembership } = await supabase
-    .from("group_members")
-    .select("*")
-    .eq("user_id", user.id)
-    .maybeSingle<Member>();
-  if (!myMembership) {
-    await supabase.rpc("accept_invites");
-    ({ data: myMembership } = await supabase
-      .from("group_members")
-      .select("*")
-      .eq("user_id", user.id)
-      .maybeSingle<Member>());
-  }
-
-  let group: Group | null = null;
-  let members: Member[] = [];
-  let profiles: Profile[] = [profile];
-  if (myMembership) {
-    const [{ data: g }, { data: m }] = await Promise.all([
-      supabase.from("groups").select("*").eq("id", myMembership.group_id).single<Group>(),
-      supabase
-        .from("group_members")
-        .select("*")
-        .eq("group_id", myMembership.group_id)
-        .order("created_at")
-        .overrideTypes<Member[], { merge: false }>(),
-    ]);
-    group = g;
-    members = m ?? [];
-    const ids = members.map((x) => x.user_id).filter(Boolean) as string[];
-    const { data: p } = await supabase
-      .from("profiles")
-      .select(PROFILE_COLS)
-      .in("id", ids)
-      .overrideTypes<Profile[], { merge: false }>();
-    profiles = p ?? [profile];
-  }
-
-  // Goals: Row Level Security only returns the ones I may see.
-  const { data: goalRows } = await supabase
-    .from("goals")
-    .select("*")
-    .eq("archived", false)
-    .order("created_at")
-    .overrideTypes<Goal[], { merge: false }>();
+  const members = memberRows ?? [];
   const goals = goalRows ?? [];
-  const goalIds = goals.map((g) => g.id);
-
-  const [{ data: checkIns }, { data: milestones }, { data: tasks }, { data: checks }, { data: rhythmRows }] =
-    await Promise.all([
-      supabase.from("check_ins").select("*").in("goal_id", goalIds).overrideTypes<CheckIn[], { merge: false }>(),
-      // Row Level Security returns every roadmap item I may see.
-      supabase.from("milestones").select("*").order("due_date").order("position").overrideTypes<Milestone[], { merge: false }>(),
-      supabase.from("tasks").select("*").in("goal_id", goalIds).order("created_at").overrideTypes<Task[], { merge: false }>(),
-      supabase.from("weekly_checks").select("id, owner_user_id, title, position").eq("archived", false).order("position").overrideTypes<WeeklyCheck[], { merge: false }>(),
-      supabase.from("weekly_rhythm").select("*").overrideTypes<Rhythm[], { merge: false }>(),
-    ]);
-  const checkIds = (checks ?? []).map((c) => c.id);
-  const { data: marks } = await supabase
-    .from("weekly_check_marks")
-    .select("check_id, week_start")
-    .in("check_id", checkIds)
-    .gte("week_start", addDays(weekStart(todayIn(profile.timezone || "Africa/Lagos")), -7 * 52))
-    .overrideTypes<WeeklyMark[], { merge: false }>();
 
   const today = todayIn(profile.timezone || "Africa/Lagos");
   const withStats: GoalWithStats[] = goals.map((g) => ({
